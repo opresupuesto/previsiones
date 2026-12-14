@@ -1,0 +1,2163 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Constancias de Previsión Presupuestaria</title>
+  <!-- Favicon circular SVG OPP (Solo Web) -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='48' fill='%230f2d6b'/%3E%3Ccircle cx='50' cy='50' r='43' fill='none' stroke='%23e5b94c' stroke-width='2.5'/%3E%3Ctext x='50' y='60' text-anchor='middle' font-family='Inter,Arial,sans-serif' font-weight='800' font-size='30' fill='%23e5b94c' letter-spacing='1'%3EOPP%3C/text%3E%3C/svg%3E">
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- SheetJS para exportación exacta a .xlsx -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            opp: { navy: '#0f2d6b', dark: '#0a1f4d', gold: '#e5b94c' }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #f8fafc; color: #0f172a; }
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: #f1f5f9; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    .custom-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    /* Impresión A4 limpia para Admin/Técnico y bloqueada en Consulta */
+    @media print {
+      @page { size: A4 portrait; margin: 12mm 14mm; }
+      body { background: #ffffff !important; margin: 0; padding: 0; }
+      body.role-consulta * { display: none !important; }
+      body.role-consulta::after {
+        content: "La impresión y descarga están deshabilitadas en el modo Consulta.";
+        display: block;
+        padding: 40px;
+        text-align: center;
+        font-size: 15px;
+        font-weight: 700;
+        color: #991b1b;
+      }
+      body:not(.role-consulta) * { visibility: hidden; }
+      body:not(.role-consulta) #print-area,
+      body:not(.role-consulta) #print-area * { visibility: visible; }
+      body:not(.role-consulta) #print-area {
+        position: absolute !important;
+        left: 0 !important;
+        top: 0 !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        box-shadow: none !important;
+        border: none !important;
+        background: #ffffff !important;
+      }
+      .no-print { display: none !important; }
+      table { page-break-inside: auto; }
+      tr { page-break-inside: avoid; page-break-after: auto; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col role-consulta">
+
+  <!-- TOASTS -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 max-w-sm no-print"></div>
+
+  <!-- =========================================================================
+       VISTA A: PORTAL AISLADO PARA OA / ABASTECIMIENTO (?oa=ID&token=TOKEN)
+       ========================================================================= -->
+  <div id="oa-portal-view" class="hidden min-h-screen flex flex-col bg-slate-50">
+    <header class="bg-opp-navy text-white shadow-md">
+      <div class="max-w-4xl mx-auto px-4 sm:px-6 py-4 flex items-center gap-4">
+        <svg class="w-11 h-11 shrink-0" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="50" cy="50" r="48" fill="#0f2d6b"/>
+          <circle cx="50" cy="50" r="43" fill="none" stroke="#e5b94c" stroke-width="2.5"/>
+          <text x="50" y="60" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-weight="800" font-size="30" fill="#e5b94c" letter-spacing="1">OPP</text>
+        </svg>
+        <div>
+          <h1 class="text-lg sm:text-xl font-extrabold tracking-tight">Registro Contractual — Oficina de Abastecimiento (OA)</h1>
+          <p class="text-xs text-blue-200 mt-0.5">Enlace exclusivo de un solo uso para completar los datos contractuales de esta constancia.</p>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-6">
+      <div id="oa-status-card" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center space-y-3">
+        <div id="oa-status-icon" class="w-14 h-14 rounded-full mx-auto flex items-center justify-center bg-emerald-100 text-emerald-700">
+          <i data-lucide="check-circle-2" class="w-8 h-8"></i>
+        </div>
+        <h2 id="oa-status-title" class="text-lg font-bold text-slate-900">Datos enviados</h2>
+        <p id="oa-status-msg" class="text-sm text-slate-600 max-w-md mx-auto"></p>
+      </div>
+
+      <form id="oa-isolated-form" onsubmit="submitOaIsolatedForm(event)" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="bg-slate-50 border-b border-slate-200 px-6 py-4 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Constancia Asignada</span>
+            <h2 id="oa-rec-title" class="text-base sm:text-lg font-extrabold text-opp-navy mt-0.5">Solicitud de Previsión</h2>
+          </div>
+          <span class="px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">Pendiente OA</span>
+        </div>
+
+        <div class="p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs sm:text-sm">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Tipo de Formato MEF *</label>
+            <select id="oa-formato" onchange="toggleOaInversionFields()" required class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white">
+              <option value="547">547 — Sin Inversiones</option>
+              <option value="548">548 — Inversiones (Proyectos / IOARR)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Documento que Solicita (OA) *</label>
+            <input type="text" id="oa-doc-solicita" required placeholder="Ej: Memorando N° D001909-2026-MDSJL/OGAF-OA" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Unidad Usuaria *</label>
+            <input type="text" id="oa-unidad-usuaria" required placeholder="Ej: SUBGERENCIA DE LIMPIEZA PÚBLICA" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          </div>
+          <div class="sm:col-span-2 lg:col-span-3">
+            <label class="block font-semibold text-slate-700 mb-1">Objeto / Breve Descripción *</label>
+            <textarea id="oa-objeto" rows="3" required class="w-full border border-slate-300 rounded-lg px-3 py-2"></textarea>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Tipo Proceso de Contratación</label>
+            <select id="oa-tipo-proceso" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white">
+              <option value="Licitación Pública">Licitación Pública</option>
+              <option value="Concurso Público">Concurso Público</option>
+              <option value="Adjudicación Simplificada">Adjudicación Simplificada</option>
+              <option value="Contratación Directa">Contratación Directa</option>
+              <option value="Subasta Inversa Electrónica">Subasta Inversa Electrónica</option>
+              <option value="Acuerdo Marco">Acuerdo Marco</option>
+              <option value="Otros">Otros</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">N° Proceso de Selección</label>
+            <input type="text" id="oa-num-proceso" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Etapa del Proceso</label>
+            <select id="oa-etapa" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white">
+              <option value="Actos Preparatorios">Actos Preparatorios</option>
+              <option value="Procedimiento de Selección">Procedimiento de Selección</option>
+              <option value="Ejecución Contractual">Ejecución Contractual</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Tipo de Documento</label>
+            <select id="oa-tipo-doc" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white">
+              <option value="CONTRATO">CONTRATO</option>
+              <option value="ORDEN DE SERVICIO">ORDEN DE SERVICIO</option>
+              <option value="ORDEN DE COMPRA">ORDEN DE COMPRA</option>
+              <option value="CONVENIO">CONVENIO</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">N° de Contrato / Orden</label>
+            <input type="text" id="oa-num-contrato" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Moneda</label>
+              <select id="oa-moneda" class="w-full border border-slate-300 rounded-lg px-2 py-2 bg-white">
+                <option value="SOLES">SOLES</option>
+                <option value="DOLARES">DOLARES</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">T. Cambio</label>
+              <input type="number" step="0.001" id="oa-tipo-cambio" value="1.000" class="w-full border border-slate-300 rounded-lg px-2 py-2">
+            </div>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Monto Total Contrato / Valor Est. (S/) *</label>
+            <input type="number" step="0.01" id="oa-monto-contrato" required class="w-full border border-slate-300 rounded-lg px-3 py-2 font-semibold">
+          </div>
+
+          <div id="oa-inversion-fields" class="hidden sm:col-span-2 lg:col-span-3 grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-dashed border-slate-300 bg-slate-50 p-4 rounded-xl">
+            <div><label class="block font-semibold text-slate-700 mb-1">CUI</label><input type="text" id="oa-cui" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"></div>
+            <div class="sm:col-span-2"><label class="block font-semibold text-slate-700 mb-1">Nombre de la Inversión</label><input type="text" id="oa-nombre-inv" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"></div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Modalidad de Ejecución</label>
+              <select id="oa-mod-ejec" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white">
+                <option value="Contrata">Contrata</option><option value="Administración Directa">Administración Directa</option><option value="Obras por Impuestos">Obras por Impuestos</option><option value="APP">APP</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Tipo de Ejecución</label>
+              <select id="oa-tipo-ejec" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white">
+                <option value="Ejecución de Obra">Ejecución de Obra</option><option value="Expediente Técnico">Expediente Técnico</option><option value="Supervisión">Supervisión</option><option value="Adquisición / Equipamiento">Adquisición / Equipamiento</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">¿Pertenece a PNISC/PNIC?</label>
+              <select id="oa-pnisc" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"><option value="NO">NO</option><option value="SI">SI</option></select>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-slate-50 px-6 py-4 border-t border-slate-200 flex items-center justify-between gap-3">
+          <p class="text-xs text-slate-500">Al enviar, el estado pasará a <strong>Pendiente OPP</strong> y este enlace quedará bloqueado.</p>
+          <button type="submit" class="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-opp-navy hover:bg-opp-dark text-white text-sm font-bold shadow-sm transition cursor-pointer">
+            <i data-lucide="send" class="w-4 h-4"></i> Enviar a OPP
+          </button>
+        </div>
+      </form>
+    </main>
+  </div>
+
+  <!-- =========================================================================
+       VISTA B: APLICACIÓN PRINCIPAL (CONSULTA / TÉCNICO / ADMINISTRADOR)
+       ========================================================================= -->
+  <div id="main-app-view" class="flex-1 flex flex-col">
+    <!-- HEADER WEB: Ícono circular OPP + Título grande (SIN año y SIN subtítulo) -->
+    <header class="bg-opp-navy text-white shadow-md sticky top-0 z-40 no-print">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex flex-wrap items-center justify-between py-3.5 gap-4">
+          <div class="flex items-center gap-3.5">
+            <svg class="w-12 h-12 sm:w-14 sm:h-14 shrink-0" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-label="Logo OPP">
+              <circle cx="50" cy="50" r="48" fill="#0f2d6b"/>
+              <circle cx="50" cy="50" r="43" fill="none" stroke="#e5b94c" stroke-width="2.5"/>
+              <text x="50" y="60" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-weight="800" font-size="30" fill="#e5b94c" letter-spacing="1">OPP</text>
+            </svg>
+            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white leading-tight">
+              Constancias de Previsión Presupuestaria
+            </h1>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="role-badge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-white/10 border border-white/20 text-white">
+              <i data-lucide="eye" class="w-3.5 h-3.5 text-opp-gold"></i>
+              <span id="role-badge-text">Modo Consulta</span>
+            </span>
+
+            <button id="btn-admin-panel" onclick="openAdminPanel()"
+              class="hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-opp-gold hover:bg-amber-400 text-opp-navy shadow-sm transition cursor-pointer">
+              <i data-lucide="settings" class="w-4 h-4"></i>
+              <span>Enlaces y Nube</span>
+            </button>
+
+            <button id="btn-admin-auth" onclick="handleAdminAuthClick()"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-white/10 hover:bg-white/20 border border-white/20 text-white transition cursor-pointer">
+              <i id="admin-auth-icon" data-lucide="lock" class="w-4 h-4 text-opp-gold"></i>
+              <span id="admin-auth-label">Administrador</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- MAIN CONTENT -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 no-print">
+
+      <!-- ALERTA NORMATIVA MEF (> 10% PIA REFERENCIAL) -->
+      <div id="pia-alert-banner" class="hidden rounded-xl bg-amber-50 border border-amber-200 p-4 flex items-start gap-3">
+        <div class="p-2 bg-amber-100 rounded-lg text-amber-800 shrink-0 mt-0.5">
+          <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        </div>
+        <div class="flex-1">
+          <h3 class="text-sm font-bold text-amber-900">Alerta Normativa MEF — Umbral del 10% del PIA</h3>
+          <p id="pia-alert-text" class="text-xs text-amber-800 mt-1 leading-relaxed"></p>
+        </div>
+      </div>
+
+      <!-- 4 TARJETAS KPI SOBRIAS Y EJECUTIVAS -->
+      <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- KPI 1: Constancias Registradas (Azul Marino #1e3a8a) -->
+        <div class="bg-white rounded-xl border border-[#e2e8f0] border-l-4 border-l-[#1e3a8a] p-4 shadow-sm flex flex-col justify-between">
+          <div class="flex items-start justify-between gap-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Constancias Registradas</span>
+            <div class="p-2 rounded-lg bg-blue-50 text-[#1e3a8a]"><i data-lucide="file-text" class="w-4 h-4"></i></div>
+          </div>
+          <div class="mt-3">
+            <div id="kpi-count-total" class="text-2xl font-extrabold text-slate-900">0</div>
+            <div id="kpi-count-detalle" class="text-[11px] text-slate-500 mt-1 font-medium">0 Emitidas • 0 En trámite</div>
+          </div>
+        </div>
+
+        <!-- KPI 2: Previsión Año Seleccionado (Verde Petróleo #0f766e) -->
+        <div class="bg-white rounded-xl border border-[#e2e8f0] border-l-4 border-l-[#0f766e] p-4 shadow-sm flex flex-col justify-between">
+          <div class="flex items-start justify-between gap-2">
+            <span id="kpi-anio-label" class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Previsión Año 2027</span>
+            <div class="p-2 rounded-lg bg-teal-50 text-[#0f766e]"><i data-lucide="calendar-check" class="w-4 h-4"></i></div>
+          </div>
+          <div class="mt-3">
+            <div id="kpi-anio-monto" class="text-2xl font-extrabold text-slate-900">S/ 0.00</div>
+            <div class="text-[11px] text-slate-500 mt-1 font-medium">Programado para el ejercicio</div>
+          </div>
+        </div>
+
+        <!-- KPI 3: Total Previsión Multianual (Ámbar Sobrio #b45309) -->
+        <div class="bg-white rounded-xl border border-[#e2e8f0] border-l-4 border-l-[#b45309] p-4 shadow-sm flex flex-col justify-between">
+          <div class="flex items-start justify-between gap-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total Previsión Multianual</span>
+            <div class="p-2 rounded-lg bg-amber-50 text-[#b45309]"><i data-lucide="layers" class="w-4 h-4"></i></div>
+          </div>
+          <div class="mt-3">
+            <div id="kpi-total-prevision" class="text-2xl font-extrabold text-slate-900">S/ 0.00</div>
+            <div id="kpi-fmt-resumen" class="text-[11px] text-slate-500 mt-1 font-medium">547: 0 • 548: 0</div>
+          </div>
+        </div>
+
+        <!-- KPI 4: Monto CCP 2026 Vinculado (Gris Pizarra #475569) -->
+        <div class="bg-white rounded-xl border border-[#e2e8f0] border-l-4 border-l-[#475569] p-4 shadow-sm flex flex-col justify-between">
+          <div class="flex items-start justify-between gap-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Monto CCP 2026 Vinculado</span>
+            <div class="p-2 rounded-lg bg-slate-100 text-[#475569]"><i data-lucide="shield-check" class="w-4 h-4"></i></div>
+          </div>
+          <div class="mt-3">
+            <div id="kpi-total-ccp" class="text-2xl font-extrabold text-slate-900">S/ 0.00</div>
+            <div class="text-[11px] text-slate-500 mt-1 font-medium">Certificado en el ejercicio vigente</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- BARRA DE ACCIONES Y FILTROS -->
+      <section class="bg-white rounded-xl p-4 sm:p-5 shadow-sm border border-slate-200 space-y-4">
+        <!-- Botones operativos (Ocultos en Consulta) -->
+        <div id="action-buttons-bar" class="hidden flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="openFormModal(null)"
+              class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-opp-navy hover:bg-opp-dark text-white text-xs font-bold shadow-sm transition cursor-pointer">
+              <i data-lucide="plus-circle" class="w-4 h-4 text-opp-gold"></i>
+              <span>Nueva Constancia</span>
+            </button>
+
+            <button onclick="exportExcel547()"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition cursor-pointer">
+              <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+              <span>Excel 547 (Sin Inv.)</span>
+            </button>
+
+            <button onclick="exportExcel548()"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold transition cursor-pointer">
+              <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+              <span>Excel 548 (Inversiones)</span>
+            </button>
+
+            <button onclick="openImportModal()"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-semibold transition cursor-pointer">
+              <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+              <span>Importar JSON</span>
+            </button>
+
+            <button onclick="backupJson()"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-semibold transition cursor-pointer">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i>
+              <span>Respaldar JSON</span>
+            </button>
+          </div>
+
+          <button onclick="syncFromCloudIfConnected(false)" title="Sincronizar con Google Sheets"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold transition cursor-pointer">
+            <span id="cloud-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span id="cloud-status-text">Local</span>
+          </button>
+        </div>
+
+        <!-- Filtros -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Año de Ejecución</label>
+            <select id="filter-anio" onchange="renderAll()"
+              class="w-full px-3 py-2 text-xs sm:text-sm font-bold text-opp-navy border border-slate-300 rounded-lg bg-slate-50 focus:ring-2 focus:ring-opp-navy outline-none">
+            </select>
+          </div>
+          <div class="lg:col-span-2">
+            <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Buscar</label>
+            <div class="relative">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input type="text" id="filter-search" oninput="renderAll()" placeholder="N° Constancia, Unidad Usuaria, Objeto, CCP..."
+                class="w-full pl-9 pr-3 py-2 text-xs sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-opp-navy outline-none">
+            </div>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Formato MEF</label>
+            <select id="filter-formato" onchange="renderAll()"
+              class="w-full px-3 py-2 text-xs sm:text-sm border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-opp-navy outline-none">
+              <option value="">Todos (547 y 548)</option>
+              <option value="547">547 — Sin Inversiones</option>
+              <option value="548">548 — Inversiones</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Estado</label>
+            <select id="filter-estado" onchange="renderAll()"
+              class="w-full px-3 py-2 text-xs sm:text-sm border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-opp-navy outline-none">
+              <option value="">Todos</option>
+              <option value="Pendiente OA">Pendiente OA</option>
+              <option value="Pendiente OPP">Pendiente OPP</option>
+              <option value="Emitida">Emitida</option>
+              <option value="Modificada">Modificada</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <!-- TABLA DE CONSTANCIAS -->
+      <section class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto custom-scroll">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                <th class="py-3 px-4">Constancia / Formato</th>
+                <th class="py-3 px-4">Unidad Usuaria y Objeto</th>
+                <th class="py-3 px-4">CCP 2026</th>
+                <th class="py-3 px-4 text-right">2027</th>
+                <th class="py-3 px-4 text-right">2028</th>
+                <th class="py-3 px-4 text-right">2029+</th>
+                <th class="py-3 px-4 text-right">Total Previsión</th>
+                <th class="py-3 px-4 text-center">Estado</th>
+                <th class="py-3 px-4 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="records-tbody" class="divide-y divide-slate-100 text-xs sm:text-sm"></tbody>
+          </table>
+        </div>
+        <div id="empty-state" class="hidden py-12 text-center text-slate-500">
+          <i data-lucide="inbox" class="w-10 h-10 mx-auto text-slate-300 mb-2"></i>
+          <p class="text-sm font-medium">No se encontraron constancias con los filtros aplicados.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- =========================================================================
+       MODAL 1: FORMULARIO CREACIÓN / EDICIÓN (TÉCNICO Y ADMINISTRADOR)
+       ========================================================================= -->
+  <div id="form-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="bg-opp-navy text-white px-5 py-4 flex items-center justify-between shrink-0">
+        <div>
+          <h2 id="form-modal-title" class="text-base sm:text-lg font-bold">Nueva Constancia de Previsión Presupuestaria</h2>
+          <p class="text-xs text-blue-200 mt-0.5">Programación Multianual a 3 años por defecto (expandible hasta 2036).</p>
+        </div>
+        <button onclick="closeFormModal()" class="p-1.5 rounded-lg hover:bg-white/10 cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+
+      <form id="prevision-form" onsubmit="handleFormSubmit(event)" class="flex-1 overflow-y-auto custom-scroll p-5 space-y-6">
+        <input type="hidden" id="f-id">
+
+        <!-- BLOQUE 1: DATOS CONTRACTUALES (OA) -->
+        <div class="rounded-xl border border-slate-200 overflow-hidden">
+          <div class="bg-slate-50 px-4 py-3 border-b border-slate-200 flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full bg-slate-700 text-white text-xs font-bold flex items-center justify-center">1</span>
+            <h3 class="text-sm font-bold text-slate-800">Datos Contractuales y de Solicitud (OA / Abastecimiento)</h3>
+          </div>
+          <div class="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Tipo de Formato MEF *</label>
+              <select id="f-formato" onchange="toggleInversionFields()" required class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white">
+                <option value="547">547 — Sin Inversiones</option>
+                <option value="548">548 — Inversiones</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Documento que Solicita (OA) *</label>
+              <input type="text" id="f-doc-solicita" required placeholder="Memorando N° ...-MDSJL/OGAF-OA" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Unidad Usuaria *</label>
+              <input type="text" id="f-unidad-usuaria" required placeholder="Ej: OFICINA DE RECURSOS HUMANOS" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+            </div>
+            <div class="sm:col-span-2 lg:col-span-3">
+              <label class="block font-semibold text-slate-700 mb-1">Objeto / Breve Descripción *</label>
+              <textarea id="f-objeto" rows="2" required class="w-full border border-slate-300 rounded-lg px-3 py-2"></textarea>
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Tipo Proceso de Contratación</label>
+              <select id="f-tipo-proceso" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white">
+                <option value="Concurso Público">Concurso Público</option>
+                <option value="Licitación Pública">Licitación Pública</option>
+                <option value="Adjudicación Simplificada">Adjudicación Simplificada</option>
+                <option value="Contratación Directa">Contratación Directa</option>
+                <option value="Subasta Inversa Electrónica">Subasta Inversa Electrónica</option>
+                <option value="Acuerdo Marco">Acuerdo Marco</option>
+                <option value="Otros">Otros</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">N° Proceso de Selección</label>
+              <input type="text" id="f-num-proceso" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Etapa del Proceso</label>
+              <select id="f-etapa" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white">
+                <option value="Actos Preparatorios">Actos Preparatorios</option>
+                <option value="Procedimiento de Selección">Procedimiento de Selección</option>
+                <option value="Ejecución Contractual">Ejecución Contractual</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Tipo de Documento</label>
+              <select id="f-tipo-doc" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white">
+                <option value="CONTRATO">CONTRATO</option>
+                <option value="ORDEN DE SERVICIO">ORDEN DE SERVICIO</option>
+                <option value="ORDEN DE COMPRA">ORDEN DE COMPRA</option>
+                <option value="CONVENIO">CONVENIO</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">N° de Contrato / Orden</label>
+              <input type="text" id="f-num-contrato" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block font-semibold text-slate-700 mb-1">Moneda</label>
+                <select id="f-moneda" class="w-full border border-slate-300 rounded-lg px-2 py-2 bg-white">
+                  <option value="SOLES">SOLES</option><option value="DOLARES">DOLARES</option>
+                </select>
+              </div>
+              <div>
+                <label class="block font-semibold text-slate-700 mb-1">T. Cambio</label>
+                <input type="number" step="0.001" id="f-tipo-cambio" value="1.000" class="w-full border border-slate-300 rounded-lg px-2 py-2">
+              </div>
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Monto Total Contrato (S/)</label>
+              <input type="number" step="0.01" id="f-monto-contrato" class="w-full border border-slate-300 rounded-lg px-3 py-2 font-semibold">
+            </div>
+
+            <div id="inversion-fields" class="hidden sm:col-span-2 lg:col-span-3 grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-dashed border-slate-300 bg-slate-50 p-3 rounded-lg">
+              <div><label class="block font-semibold text-slate-700 mb-1">CUI</label><input type="text" id="f-cui" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"></div>
+              <div class="sm:col-span-2"><label class="block font-semibold text-slate-700 mb-1">Nombre de la Inversión</label><input type="text" id="f-nombre-inv" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"></div>
+              <div>
+                <label class="block font-semibold text-slate-700 mb-1">Modalidad de Ejecución</label>
+                <select id="f-mod-ejec" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white">
+                  <option value="Contrata">Contrata</option><option value="Administración Directa">Administración Directa</option><option value="Obras por Impuestos">Obras por Impuestos</option><option value="APP">APP</option>
+                </select>
+              </div>
+              <div>
+                <label class="block font-semibold text-slate-700 mb-1">Tipo de Ejecución</label>
+                <select id="f-tipo-ejec" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white">
+                  <option value="Ejecución de Obra">Ejecución de Obra</option><option value="Expediente Técnico">Expediente Técnico</option><option value="Supervisión">Supervisión</option><option value="Adquisición / Equipamiento">Adquisición / Equipamiento</option>
+                </select>
+              </div>
+              <div>
+                <label class="block font-semibold text-slate-700 mb-1">¿Pertenece a PNISC/PNIC?</label>
+                <select id="f-pnisc" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"><option value="NO">NO</option><option value="SI">SI</option></select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- BLOQUE 2: DATOS PRESUPUESTALES (OPP) -->
+        <div class="rounded-xl border border-slate-200 overflow-hidden">
+          <div class="bg-slate-50 px-4 py-3 border-b border-slate-200 flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full bg-opp-navy text-white text-xs font-bold flex items-center justify-center">2</span>
+            <h3 class="text-sm font-bold text-opp-navy">Datos Presupuestales, Cadena y Multianualidad (OPP)</h3>
+          </div>
+          <div class="p-4 space-y-4 text-xs">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div><label class="block font-semibold text-slate-700 mb-1">N° Constancia</label><input type="text" id="f-numero" placeholder="Ej: 008-2026" class="w-full border border-slate-300 rounded-lg px-3 py-2 font-bold text-opp-navy"></div>
+              <div>
+                <label class="block font-semibold text-slate-700 mb-1">Estado</label>
+                <select id="f-estado" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white font-semibold">
+                  <option value="Pendiente OA">Pendiente OA</option>
+                  <option value="Pendiente OPP">Pendiente OPP</option>
+                  <option value="Emitida">Emitida</option>
+                  <option value="Modificada">Modificada</option>
+                </select>
+              </div>
+              <div><label class="block font-semibold text-slate-700 mb-1">Fecha Emisión</label><input type="date" id="f-fecha-emision" class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
+              <div><label class="block font-semibold text-slate-700 mb-1">Fecha Modificación</label><input type="date" id="f-fecha-mod" class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
+              <div class="sm:col-span-2"><label class="block font-semibold text-slate-700 mb-1">Documento que Suscribe (OPP)</label><input type="text" id="f-doc-suscribe" placeholder="Memorando Nº -2026-MDSJL/OGPPM-OPP" class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
+              <div><label class="block font-semibold text-slate-700 mb-1">N° CCP Año 2026</label><input type="text" id="f-num-ccp" class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
+              <div><label class="block font-semibold text-slate-700 mb-1">Monto CCP 2026 (S/)</label><input type="number" step="0.01" id="f-monto-ccp" class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+              <div><label class="block font-semibold text-slate-700 mb-1">Programa Presupuestal</label><input type="text" id="f-programa" class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
+              <div><label class="block font-semibold text-slate-700 mb-1">Producto / Proyecto</label><input type="text" id="f-producto" class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
+              <div><label class="block font-semibold text-slate-700 mb-1">Actividad</label><input type="text" id="f-actividad" class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
+              <div><label class="block font-semibold text-slate-700 mb-1">Finalidad</label><input type="text" id="f-finalidad" class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
+            </div>
+
+            <div class="pt-3 border-t border-slate-200">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div>
+                  <h4 class="font-bold text-opp-navy">Partidas / Específicas y Montos Multianuales</h4>
+                  <p class="text-[11px] text-slate-500">Múltiples genéricas, específicas y fuentes. Por defecto 2027–2029, expandible hasta 2036.</p>
+                </div>
+                <button type="button" onclick="addPartidaRow()" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-opp-navy hover:bg-opp-dark text-white text-xs font-bold cursor-pointer">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i> Agregar Partida
+                </button>
+              </div>
+              <div id="partidas-container" class="space-y-3"></div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-slate-200">
+              <div>
+                <label class="block font-semibold text-slate-700 mb-1">Adjuntar PDF Firmado (Drive / Local)</label>
+                <input type="file" id="f-pdf-file" accept="application/pdf" class="block w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200">
+                <input type="text" id="f-pdf-url" placeholder="O enlace directo de Google Drive..." class="w-full border border-slate-300 rounded-lg px-3 py-1.5 mt-2 text-xs">
+              </div>
+              <div id="motivo-mod-box" class="hidden">
+                <label class="block font-semibold text-red-700 mb-1">Motivo de Modificación (Obligatorio) *</label>
+                <textarea id="f-motivo-mod" rows="2" placeholder="Indique el sustento de la modificación..." class="w-full border border-red-300 rounded-lg px-3 py-2 bg-red-50/40"></textarea>
+              </div>
+            </div>
+          </div>
+        </div>
+      </form>
+
+      <div class="bg-slate-50 px-5 py-3.5 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div id="form-total-preview" class="text-xs font-extrabold text-opp-navy">Total Previsión: S/ 0.00 • Inicio: 2027</div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="closeFormModal()" class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer">Cancelar</button>
+          <button type="submit" form="prevision-form" class="px-5 py-2 rounded-lg bg-opp-navy hover:bg-opp-dark text-white text-xs font-bold shadow-sm cursor-pointer">Guardar Constancia</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL 2: VISUALIZADOR OFICIAL A4 (MEMBRETE CLÁSICO SIN ÍCONO OPP WEB)
+       ========================================================================= -->
+  <div id="view-modal" class="fixed inset-0 z-50 hidden bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[94vh] flex flex-col overflow-hidden">
+      <div class="bg-opp-navy text-white px-5 py-3 flex items-center justify-between shrink-0 no-print">
+        <span class="text-sm font-bold">Vista Oficial — Constancia de Previsión Presupuestal</span>
+        <div class="flex items-center gap-2">
+          <a id="btn-open-pdf-link" href="#" target="_blank" class="hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-bold">
+            <i data-lucide="external-link" class="w-3.5 h-3.5"></i> PDF Firmado
+          </a>
+          <button id="btn-print-pdf" onclick="window.print()" class="hidden inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">
+            <i data-lucide="printer" class="w-4 h-4"></i> Imprimir / PDF
+          </button>
+          <button onclick="closeViewModal()" class="p-1.5 rounded-lg hover:bg-white/10 cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+      </div>
+      <div class="flex-1 overflow-y-auto custom-scroll bg-slate-200/70 p-4 sm:p-6">
+        <div id="print-area" class="bg-white max-w-[210mm] mx-auto p-6 sm:p-10 shadow-md border border-slate-300 text-slate-900"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL 3: IMPORTACIÓN MASIVA JSON (TÉCNICO Y ADMINISTRADOR)
+       ========================================================================= -->
+  <div id="import-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden">
+      <div class="bg-opp-navy text-white px-5 py-4 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold">Importar Constancias en Lote (JSON)</h3>
+          <p class="text-xs text-blue-200">Agrega múltiples constancias evitando duplicados por número.</p>
+        </div>
+        <button onclick="closeImportModal()" class="p-1.5 rounded-lg hover:bg-white/10 cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="p-5 space-y-4 text-xs">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Subir archivo .json</label>
+          <input type="file" id="import-file-input" accept="application/json,.json" onchange="handleImportFile(event)"
+            class="block w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200">
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">O pegar arreglo JSON directamente</label>
+          <textarea id="import-json-text" rows="8" placeholder='[{"numero":"008-2026","formato":"547",...}]'
+            class="w-full font-mono text-[11px] border border-slate-300 rounded-xl p-3 bg-slate-50 focus:ring-2 focus:ring-opp-navy outline-none"></textarea>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button onclick="closeImportModal()" class="px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer">Cancelar</button>
+          <button onclick="processImportJson()" class="px-5 py-2 rounded-lg bg-opp-navy hover:bg-opp-dark text-white font-bold cursor-pointer">Importar Constancias</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL 4: LOGIN ADMINISTRADOR (SHA-256)
+       ========================================================================= -->
+  <div id="admin-login-modal" class="fixed inset-0 z-[60] hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <form onsubmit="submitAdminLogin(event)" class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <div class="p-2 rounded-xl bg-opp-navy text-opp-gold"><i data-lucide="shield" class="w-5 h-5"></i></div>
+          <h3 class="text-base font-extrabold text-opp-navy">Acceso Administrador</h3>
+        </div>
+        <button type="button" onclick="closeAdminLogin()" class="text-slate-400 hover:text-slate-700 cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-700 mb-1">Contraseña</label>
+        <input type="password" id="admin-password-input" required autocomplete="current-password" placeholder="Ingrese clave..."
+          class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-opp-navy outline-none">
+      </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="closeAdminLogin()" class="px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">Cancelar</button>
+        <button type="submit" class="px-5 py-2 rounded-lg bg-opp-navy hover:bg-opp-dark text-white text-xs font-bold cursor-pointer">Ingresar</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- =========================================================================
+       MODAL 5: PANEL ADMINISTRADOR (ENLACES, NUBE gestor.opp@gmail.com, CODE.GS)
+       ========================================================================= -->
+  <div id="admin-panel-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="bg-opp-navy text-white px-5 py-4 flex items-center justify-between shrink-0">
+        <div>
+          <h2 class="text-base font-bold">Panel Administrador — Enlaces y Nube Google</h2>
+          <p class="text-xs text-blue-200">Cuenta vinculada: gestor.opp@gmail.com (Google Sheets + Drive)</p>
+        </div>
+        <button onclick="closeAdminPanel()" class="p-1.5 rounded-lg hover:bg-white/10 cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+
+      <div class="flex border-b border-slate-200 bg-slate-50 px-5 text-xs font-bold overflow-x-auto">
+        <button onclick="switchAdminTab('links')" id="atab-links" class="px-4 py-3 border-b-2 border-opp-navy text-opp-navy cursor-pointer whitespace-nowrap">1. Enlaces de Acceso</button>
+        <button onclick="switchAdminTab('cloud')" id="atab-cloud" class="px-4 py-3 border-b-2 border-transparent text-slate-500 hover:text-slate-800 cursor-pointer whitespace-nowrap">2. Conectar Google Sheets</button>
+        <button onclick="switchAdminTab('code')" id="atab-code" class="px-4 py-3 border-b-2 border-transparent text-slate-500 hover:text-slate-800 cursor-pointer whitespace-nowrap">3. Código Code.gs</button>
+        <button onclick="switchAdminTab('tokens')" id="atab-tokens" class="px-4 py-3 border-b-2 border-transparent text-slate-500 hover:text-slate-800 cursor-pointer whitespace-nowrap">4. Tokens OA</button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto custom-scroll p-5 text-xs space-y-4">
+        <div id="apanel-links" class="space-y-4">
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            <div class="font-bold text-opp-navy text-sm">Enlace para Técnicos OPP (Sin clave)</div>
+            <p class="text-slate-600">Crear, editar, importar JSON, adjuntar PDF, imprimir, descargar Excel 547/548 y generar enlaces OA.</p>
+            <div class="flex gap-2">
+              <input type="text" id="link-tecnico" readonly class="flex-1 bg-white border border-slate-300 rounded-lg px-3 py-2 font-mono text-[11px]">
+              <button onclick="copyInput('link-tecnico')" class="px-3.5 py-2 rounded-lg bg-opp-navy text-white font-bold cursor-pointer">Copiar</button>
+            </div>
+          </div>
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            <div class="font-bold text-slate-800 text-sm">Enlace para Consulta (Sin clave — Solo lectura, sin descargas)</div>
+            <p class="text-slate-600">Visualización de KPIs y constancias. Oculta edición, descargas de Excel/PDF e impresión.</p>
+            <div class="flex gap-2">
+              <input type="text" id="link-consulta" readonly class="flex-1 bg-white border border-slate-300 rounded-lg px-3 py-2 font-mono text-[11px]">
+              <button onclick="copyInput('link-consulta')" class="px-3.5 py-2 rounded-lg bg-slate-700 text-white font-bold cursor-pointer">Copiar</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="apanel-cloud" class="hidden space-y-4">
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+            <strong>Guía en 4 pasos (desde gestor.opp@gmail.com):</strong>
+            <ol class="list-decimal ml-4 mt-1.5 space-y-1 text-slate-600">
+              <li>Abre <strong>sheets.new</strong> con tu cuenta <code>gestor.opp@gmail.com</code>.</li>
+              <li>Ve a <strong>Extensiones → Apps Script</strong>, pega el código de la pestaña 3 y guarda.</li>
+              <li>Ejecuta una vez la función <strong><code>configurarTodo</code></strong> (crea pestañas <code>Constancias</code>, <code>TokensOA</code>, <code>Config</code> y carpeta Drive para PDFs).</li>
+              <li>Haz clic en <strong>Implementar → Nueva implementación → Aplicación web</strong> (Ejecutar como: Yo / Acceso: Cualquier usuario) y pega la URL <code>/exec</code> abajo.</li>
+            </ol>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">URL del Web App de Google Apps Script</label>
+            <input type="url" id="cloud-url-input" placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+              class="w-full border border-slate-300 rounded-lg px-3 py-2.5 font-mono text-xs">
+          </div>
+          <div class="flex gap-2">
+            <button onclick="connectCloudUrl()" class="px-4 py-2 rounded-lg bg-opp-navy text-white font-bold cursor-pointer">Probar y Sincronizar</button>
+            <button onclick="disconnectCloud()" class="px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer">Modo Local</button>
+          </div>
+        </div>
+
+        <div id="apanel-code" class="hidden space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-slate-600 font-medium">Backend completo para <strong>gestor.opp@gmail.com</strong>.</span>
+            <button onclick="copyInput('apps-script-code')" class="px-3.5 py-1.5 rounded-lg bg-opp-navy text-white font-bold cursor-pointer">Copiar Code.gs</button>
+          </div>
+          <textarea id="apps-script-code" readonly rows="15" class="w-full font-mono text-[11px] bg-slate-900 text-emerald-300 p-4 rounded-xl border border-slate-700"></textarea>
+        </div>
+
+        <div id="apanel-tokens" class="hidden space-y-3">
+          <p class="text-slate-600">Tokens únicos generados para OA / Abastecimiento.</p>
+          <div id="tokens-list" class="space-y-2"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL ENLACE OA -->
+  <div id="oa-link-modal" class="fixed inset-0 z-[60] hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-extrabold text-opp-navy">Enlace Único para OA / Abastecimiento</h3>
+        <button onclick="document.getElementById('oa-link-modal').classList.add('hidden')" class="text-slate-400 hover:text-slate-700 cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <p class="text-xs text-slate-600">OA solo verá el formulario contractual de esta constancia. Al enviarlo, el estado cambiará a <strong>Pendiente OPP</strong> y el enlace se bloqueará.</p>
+      <div class="flex gap-2">
+        <input type="text" id="generated-oa-url" readonly class="flex-1 bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 font-mono text-[11px]">
+        <button onclick="copyInput('generated-oa-url')" class="px-3.5 py-2 rounded-lg bg-opp-navy text-white text-xs font-bold cursor-pointer">Copiar</button>
+      </div>
+      <div class="flex justify-end">
+        <a id="btn-test-oa-link" href="#" target="_blank" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold">
+          <i data-lucide="external-link" class="w-3.5 h-3.5"></i> Probar enlace OA
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL CONFIRMACIÓN -->
+  <div id="confirm-modal" class="fixed inset-0 z-[70] hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-5 space-y-4">
+      <h3 id="confirm-title" class="text-sm font-bold text-opp-navy">Confirmar</h3>
+      <p id="confirm-msg" class="text-xs text-slate-600"></p>
+      <div class="flex justify-end gap-2">
+        <button onclick="document.getElementById('confirm-modal').classList.add('hidden')" class="px-3.5 py-2 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer">Cancelar</button>
+        <button id="confirm-ok-btn" class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. CONSTANTES, HASH SHA-256 Y DATOS BASE EXACTOS (005-2026 Y 007-2026)
+    // =========================================================================
+    const STORAGE_KEY = 'opp_previsiones_v3';
+    const CLOUD_KEY = 'opp_cloud_url_v3';
+    const PIA_REF = 444592700; // PIA referencial para umbral 10% (S/ 44,459,270)
+    const PIA_UMBRAL_10 = 44459270;
+    const ADMIN_HASH = '28d612b42a0e7899849559eb34183e6de6add70ec05d29c6570a8befef13a85e';
+
+    const DEFAULT_RECORDS = [
+      {
+        id: 'prev-005-2026',
+        formato: '547',
+        numero: '005-2026',
+        estado: 'Emitida',
+        anioInicio: 2027,
+        anioFin: 2028,
+        fechaEmision: '2026-03-23',
+        fechaModificacion: '',
+        ue: '301281 - Municipalidad Distrital de San Juan de Lurigancho',
+        docSuscribe: 'Memorando Nº -2026-MDSJL/OGPPM-OPP',
+        docSolicita: 'Memorando N° D001909-2026-MDSJL/OGAF-OA',
+        unidadUsuaria: 'SUBGERENCIA DE LIMPIEZA PÚBLICA',
+        objeto: 'SERVICIO DE ALQUILER DE UNIDADES VEHICULARES PARA EL TRANSPORTE HASTA SU DISPOSICION FINAL, DE LOS RESIDUOS SOLIDOS MUNICIPALES GENERADOS EN EL DISTRITO DE SAN JUAN DE LURIGANCHO',
+        tipoProceso: 'Concurso Público',
+        numProceso: 'CP-01-2026-MDSJL',
+        tipoDoc: 'CONTRATO',
+        etapa: 'Actos Preparatorios',
+        numContrato: '',
+        moneda: 'SOLES',
+        tipoCambio: 1.000,
+        montoContrato: 166500250.00,
+        numCcp: '6270',
+        montoCcp: 34687552.08,
+        cui: '',
+        nombreInversion: '',
+        modalidadEjecucion: '',
+        tipoEjecucion: '',
+        pnisc: 'NO',
+        programa: '0036 GESTION INTEGRAL DE RESIDUOS SOLIDOS',
+        producto: '3000848 RESIDUOS SOLIDOS DEL AMBITO MUNICIPAL DISPUESTOS ADECUADAMENTE',
+        actividad: '5006159 RECOLECCION Y TRANSPORTE DE RESIDUOS SOLIDOS MUNICIPALES',
+        finalidad: '0236234 RECOLECCION Y TRANSPORTE DE RESIDUOS SOLIDOS MUNICIPALES',
+        pdfUrl: '',
+        oaToken: '',
+        oaTokenUsed: false,
+        partidas: [
+          {
+            fuente: '2. Recursos Directamente Recaudados',
+            categoria: '5. Gastos Corrientes',
+            generica: '2.3. Bienes y Servicios',
+            subgenerica: '2.3.2',
+            subgenericaDetalle: '2.3.2.5',
+            especifica: '2.3.2.5.1',
+            especificaDetalle: '2.3.2.5.1.2 DE VEHICULOS',
+            montos: { 2027: 50000000.00, 2028: 29166666.67, 2029: 0, 2030: 0, 2031: 0, 2032: 0, 2033: 0, 2034: 0, 2035: 0, 2036: 0 },
+            previsionRestante: 0,
+            fechaPrimerDev: ''
+          },
+          {
+            fuente: '5. Recursos Determinados',
+            categoria: '5. Gastos Corrientes',
+            generica: '2.3. Bienes y Servicios',
+            subgenerica: '2.3.2',
+            subgenericaDetalle: '2.3.2.5',
+            especifica: '2.3.2.5.1',
+            especificaDetalle: '2.3.2.5.1.4 DE MAQUINARIAS Y EQUIPOS',
+            montos: { 2027: 33250125.00, 2028: 19395906.25, 2029: 0, 2030: 0, 2031: 0, 2032: 0, 2033: 0, 2034: 0, 2035: 0, 2036: 0 },
+            previsionRestante: 0,
+            fechaPrimerDev: ''
+          }
+        ],
+        historial: [{ fecha: '2026-03-23', rol: 'OPP', motivo: 'Emisión inicial Constancia N° 005-2026' }]
+      },
+      {
+        id: 'prev-007-2026',
+        formato: '547',
+        numero: '007-2026',
+        estado: 'Emitida',
+        anioInicio: 2027,
+        anioFin: 2027,
+        fechaEmision: '2026-04-01',
+        fechaModificacion: '',
+        ue: '301281 - Municipalidad Distrital de San Juan de Lurigancho',
+        docSuscribe: 'Memorando Nº -2026-MDSJL/OGPPM-OPP',
+        docSolicita: 'Memorando N° D001916-2026-MDSJL/OGAF-OA',
+        unidadUsuaria: 'OFICINA DE RECURSOS HUMANOS',
+        objeto: 'SERVICIO DE SEGURO COMPLEMENTARIO DE TRABAJO DE RIESGO - SCTR, SALUD Y PENSION, SEGURO DE VIDA LEY PARA LOS TRABAJADORES DE LA MUNICIPALIDAD DISTRITAL DE SAN JUAN DE LURIGANCHO',
+        tipoProceso: 'Concurso Público',
+        numProceso: 'CP-02-2026-MDSJL',
+        tipoDoc: 'CONTRATO',
+        etapa: 'Actos Preparatorios',
+        numContrato: '',
+        moneda: 'SOLES',
+        tipoCambio: 1.000,
+        montoContrato: 1404156.95,
+        numCcp: '6049',
+        montoCcp: 585065.40,
+        cui: '',
+        nombreInversion: '',
+        modalidadEjecucion: '',
+        tipoEjecucion: '',
+        pnisc: 'NO',
+        programa: '9001 ACCIONES CENTRALES',
+        producto: '3999999 SIN PRODUCTO',
+        actividad: '5000005 GESTION DE RECURSOS HUMANOS',
+        finalidad: '0178799 OFICINA DE RECURSOS HUMANOS',
+        pdfUrl: '',
+        oaToken: '',
+        oaTokenUsed: false,
+        partidas: [
+          {
+            fuente: '5. Recursos Determinados',
+            categoria: '5. Gastos Corrientes',
+            generica: '2.1. PERSONAL Y OBLIGACIONES SOCIALES',
+            subgenerica: '2.1.3',
+            subgenericaDetalle: '2.1.3.1',
+            especifica: '2.1.3.1.1',
+            especificaDetalle: '2.1.3.1.1.6 OTRAS CONTRIBUCIONES DEL EMPLEADOR',
+            montos: { 2027: 491454.93, 2028: 0, 2029: 0, 2030: 0, 2031: 0, 2032: 0, 2033: 0, 2034: 0, 2035: 0, 2036: 0 },
+            previsionRestante: 0,
+            fechaPrimerDev: ''
+          },
+          {
+            fuente: '5. Recursos Determinados',
+            categoria: '5. Gastos Corrientes',
+            generica: '2.3. Bienes y Servicios',
+            subgenerica: '2.3.2',
+            subgenericaDetalle: '2.3.2.6',
+            especifica: '2.3.2.6.3',
+            especificaDetalle: '2.3.2.6.3.4 OTROS SEGUROS PERSONALES',
+            montos: { 2027: 327636.62, 2028: 0, 2029: 0, 2030: 0, 2031: 0, 2032: 0, 2033: 0, 2034: 0, 2035: 0, 2036: 0 },
+            previsionRestante: 0,
+            fechaPrimerDev: ''
+          }
+        ],
+        historial: [{ fecha: '2026-04-01', rol: 'OPP', motivo: 'Emisión inicial Constancia N° 007-2026' }]
+      }
+    ];
+
+    let records = [];
+    let currentRole = 'CONSULTA'; // CONSULTA | TECNICO | ADMIN | OA
+    let cloudUrl = '';
+    let adminPassSession = '';
+    let activeOaRecId = null;
+    let activeOaToken = null;
+
+    // =========================================================================
+    // 2. INICIALIZACIÓN Y ROUTING POR PARÁMETROS URL
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', async () => {
+      loadLocalData();
+      populateAppsScriptCode();
+
+      const params = new URLSearchParams(window.location.search);
+      const oaId = params.get('oa');
+      const oaToken = params.get('token');
+      const modo = (params.get('modo') || '').toLowerCase();
+
+      if (cloudUrl) await syncFromCloudIfConnected(true);
+
+      if (oaId && oaToken) {
+        currentRole = 'OA';
+        initOaPortal(oaId, oaToken);
+        lucide.createIcons();
+        return;
+      }
+
+      currentRole = modo === 'tecnico' ? 'TECNICO' : 'CONSULTA';
+      applyRoleUI();
+      populateAnioFilter();
+      renderAll();
+      lucide.createIcons();
+    });
+
+    function loadLocalData() {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        try { records = JSON.parse(saved); } catch { records = structuredClone(DEFAULT_RECORDS); }
+      } else {
+        records = structuredClone(DEFAULT_RECORDS);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+      }
+      cloudUrl = localStorage.getItem(CLOUD_KEY) || '';
+      document.getElementById('cloud-url-input').value = cloudUrl;
+      updateCloudIndicator();
+    }
+
+    function saveLocalData() { localStorage.setItem(STORAGE_KEY, JSON.stringify(records)); }
+
+    // =========================================================================
+    // 3. ROLES Y AUTENTICACIÓN ADMINISTRADOR (SHA-256 / SERVIDOR)
+    // =========================================================================
+    function applyRoleUI() {
+      document.body.classList.toggle('role-consulta', currentRole === 'CONSULTA');
+      const badgeText = document.getElementById('role-badge-text');
+      const actionBar = document.getElementById('action-buttons-bar');
+      const btnAdminPanel = document.getElementById('btn-admin-panel');
+      const btnAuthLabel = document.getElementById('admin-auth-label');
+      const btnAuthIcon = document.getElementById('admin-auth-icon');
+
+      if (currentRole === 'ADMIN') {
+        badgeText.textContent = 'Administrador';
+        actionBar.classList.remove('hidden');
+        btnAdminPanel.classList.remove('hidden');
+        btnAuthLabel.textContent = 'Salir Admin';
+        btnAuthIcon.setAttribute('data-lucide', 'log-out');
+      } else if (currentRole === 'TECNICO') {
+        badgeText.textContent = 'Técnico OPP';
+        actionBar.classList.remove('hidden');
+        btnAdminPanel.classList.add('hidden');
+        btnAuthLabel.textContent = 'Administrador';
+        btnAuthIcon.setAttribute('data-lucide', 'lock');
+      } else {
+        badgeText.textContent = 'Modo Consulta';
+        actionBar.classList.add('hidden');
+        btnAdminPanel.classList.add('hidden');
+        btnAuthLabel.textContent = 'Administrador';
+        btnAuthIcon.setAttribute('data-lucide', 'lock');
+      }
+      lucide.createIcons();
+    }
+
+    function handleAdminAuthClick() {
+      if (currentRole === 'ADMIN') {
+        const params = new URLSearchParams(window.location.search);
+        currentRole = (params.get('modo') || '').toLowerCase() === 'tecnico' ? 'TECNICO' : 'CONSULTA';
+        adminPassSession = '';
+        applyRoleUI();
+        renderAll();
+        showToast('Sesión de Administrador cerrada.', 'info');
+      } else {
+        document.getElementById('admin-password-input').value = '';
+        document.getElementById('admin-login-modal').classList.remove('hidden');
+        setTimeout(() => document.getElementById('admin-password-input').focus(), 50);
+      }
+    }
+
+    function closeAdminLogin() { document.getElementById('admin-login-modal').classList.add('hidden'); }
+
+    async function sha256Hex(str) {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    async function submitAdminLogin(e) {
+      e.preventDefault();
+      const pass = document.getElementById('admin-password-input').value;
+      if (cloudUrl) {
+        try {
+          const res = await fetch(cloudUrl, { method: 'POST', body: JSON.stringify({ action: 'verifyAdmin', password: pass }) });
+          const data = await res.json();
+          if (data.ok) {
+            currentRole = 'ADMIN'; adminPassSession = pass;
+            closeAdminLogin(); applyRoleUI(); renderAll();
+            showToast('Acceso Administrador verificado en la nube.');
+            return;
+          }
+        } catch {}
+      }
+      if ((await sha256Hex(pass)) === ADMIN_HASH) {
+        currentRole = 'ADMIN'; adminPassSession = pass;
+        closeAdminLogin(); applyRoleUI(); renderAll();
+        showToast('Acceso Administrador habilitado.');
+      } else {
+        showToast('Contraseña incorrecta.', 'error');
+      }
+    }
+
+    // =========================================================================
+    // 4. PORTAL AISLADO OA / ABASTECIMIENTO (?oa=ID&token=TOKEN)
+    // =========================================================================
+    function initOaPortal(id, token) {
+      document.getElementById('main-app-view').classList.add('hidden');
+      document.getElementById('oa-portal-view').classList.remove('hidden');
+      activeOaRecId = id; activeOaToken = token;
+
+      const rec = records.find(r => r.id === id);
+      if (!rec || rec.oaToken !== token) {
+        showOaStatus('Enlace no válido', 'Este enlace no corresponde a una constancia activa o fue revocado.', false);
+        return;
+      }
+      if (rec.oaTokenUsed) {
+        showOaStatus('Formulario ya enviado', 'Los datos contractuales ya fueron enviados a OPP y el enlace está bloqueado.', true);
+        return;
+      }
+
+      document.getElementById('oa-isolated-form').classList.remove('hidden');
+      document.getElementById('oa-rec-title').textContent = rec.numero ? `Constancia N° ${rec.numero}` : `Solicitud ${rec.id}`;
+      document.getElementById('oa-formato').value = rec.formato || '547';
+      document.getElementById('oa-doc-solicita').value = rec.docSolicita || '';
+      document.getElementById('oa-unidad-usuaria').value = rec.unidadUsuaria || '';
+      document.getElementById('oa-objeto').value = rec.objeto || '';
+      document.getElementById('oa-tipo-proceso').value = rec.tipoProceso || 'Concurso Público';
+      document.getElementById('oa-num-proceso').value = rec.numProceso || '';
+      document.getElementById('oa-etapa').value = rec.etapa || 'Actos Preparatorios';
+      document.getElementById('oa-tipo-doc').value = rec.tipoDoc || 'CONTRATO';
+      document.getElementById('oa-num-contrato').value = rec.numContrato || '';
+      document.getElementById('oa-moneda').value = rec.moneda || 'SOLES';
+      document.getElementById('oa-tipo-cambio').value = rec.tipoCambio ?? 1.000;
+      document.getElementById('oa-monto-contrato').value = rec.montoContrato || '';
+      document.getElementById('oa-cui').value = rec.cui || '';
+      document.getElementById('oa-nombre-inv').value = rec.nombreInversion || '';
+      document.getElementById('oa-mod-ejec').value = rec.modalidadEjecucion || 'Contrata';
+      document.getElementById('oa-tipo-ejec').value = rec.tipoEjecucion || 'Ejecución de Obra';
+      document.getElementById('oa-pnisc').value = rec.pnisc || 'NO';
+      toggleOaInversionFields();
+    }
+
+    function toggleOaInversionFields() {
+      document.getElementById('oa-inversion-fields').classList.toggle('hidden', document.getElementById('oa-formato').value !== '548');
+    }
+
+    function showOaStatus(title, msg, isSuccess) {
+      document.getElementById('oa-isolated-form').classList.add('hidden');
+      document.getElementById('oa-status-card').classList.remove('hidden');
+      document.getElementById('oa-status-title').textContent = title;
+      document.getElementById('oa-status-msg').textContent = msg;
+      const box = document.getElementById('oa-status-icon');
+      box.className = isSuccess
+        ? 'w-14 h-14 rounded-full mx-auto flex items-center justify-center bg-emerald-100 text-emerald-700'
+        : 'w-14 h-14 rounded-full mx-auto flex items-center justify-center bg-red-100 text-red-700';
+      box.innerHTML = isSuccess ? '<i data-lucide="check-circle-2" class="w-8 h-8"></i>' : '<i data-lucide="lock" class="w-8 h-8"></i>';
+      lucide.createIcons();
+    }
+
+    async function submitOaIsolatedForm(e) {
+      e.preventDefault();
+      const idx = records.findIndex(r => r.id === activeOaRecId);
+      if (idx < 0) return;
+      const rec = records[idx];
+      rec.formato = document.getElementById('oa-formato').value;
+      rec.docSolicita = document.getElementById('oa-doc-solicita').value.trim();
+      rec.unidadUsuaria = document.getElementById('oa-unidad-usuaria').value.trim().toUpperCase();
+      rec.objeto = document.getElementById('oa-objeto').value.trim().toUpperCase();
+      rec.tipoProceso = document.getElementById('oa-tipo-proceso').value;
+      rec.numProceso = document.getElementById('oa-num-proceso').value.trim();
+      rec.etapa = document.getElementById('oa-etapa').value;
+      rec.tipoDoc = document.getElementById('oa-tipo-doc').value;
+      rec.numContrato = document.getElementById('oa-num-contrato').value.trim();
+      rec.moneda = document.getElementById('oa-moneda').value;
+      rec.tipoCambio = parseFloat(document.getElementById('oa-tipo-cambio').value) || 1;
+      rec.montoContrato = parseFloat(document.getElementById('oa-monto-contrato').value) || 0;
+      rec.cui = document.getElementById('oa-cui').value.trim();
+      rec.nombreInversion = document.getElementById('oa-nombre-inv').value.trim();
+      rec.modalidadEjecucion = document.getElementById('oa-mod-ejec').value;
+      rec.tipoEjecucion = document.getElementById('oa-tipo-ejec').value;
+      rec.pnisc = document.getElementById('oa-pnisc').value;
+      rec.estado = 'Pendiente OPP';
+      rec.oaTokenUsed = true;
+      rec.historial = rec.historial || [];
+      rec.historial.push({ fecha: new Date().toISOString().slice(0, 10), rol: 'OA', motivo: 'Datos contractuales enviados a OPP' });
+
+      saveLocalData();
+      if (cloudUrl) {
+        try { await fetch(cloudUrl, { method: 'POST', body: JSON.stringify({ action: 'submitOA', id: rec.id, token: activeOaToken, record: rec }) }); } catch {}
+      }
+      showOaStatus('¡Enviado a OPP!', 'Los datos contractuales fueron guardados. Estado actualizado a Pendiente OPP y enlace bloqueado.', true);
+    }
+
+    // =========================================================================
+    // 5. FILTRO AÑO DE EJECUCIÓN (OPCIÓN A), KPIs SOBRIOS Y TABLA
+    // =========================================================================
+    function populateAnioFilter() {
+      const sel = document.getElementById('filter-anio');
+      const prev = sel.value;
+      const years = [...new Set(records.map(r => r.anioInicio || 2027))].sort((a, b) => a - b);
+      sel.innerHTML = `<option value="">Todos</option>` + years.map(y => `<option value="${y}">${y}</option>`).join('');
+      if (prev && (prev === '' || years.includes(Number(prev)))) sel.value = prev;
+      else if (years.length > 0) sel.value = String(years[0]);
+    }
+
+    function calcTotals(rec) {
+      let y2027 = 0, y2028 = 0, y2029plus = 0, total = 0;
+      const byYear = {};
+      for (let y = 2027; y <= 2036; y++) byYear[y] = 0;
+      (rec.partidas || []).forEach(p => {
+        for (let y = 2027; y <= 2036; y++) {
+          const v = parseFloat(p.montos?.[y]) || 0;
+          byYear[y] += v; total += v;
+          if (y === 2027) y2027 += v;
+          else if (y === 2028) y2028 += v;
+          else y2029plus += v;
+        }
+      });
+      return { y2027, y2028, y2029plus, total, byYear };
+    }
+
+    function fmtMoney(v) {
+      return 'S/ ' + (parseFloat(v) || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function fmtDatePE(iso) {
+      if (!iso) return '—';
+      const p = iso.split('-');
+      return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : iso;
+    }
+
+    function getFilteredRecords() {
+      const anio = document.getElementById('filter-anio').value;
+      const q = (document.getElementById('filter-search').value || '').toLowerCase();
+      const fmt = document.getElementById('filter-formato').value;
+      const est = document.getElementById('filter-estado').value;
+
+      return records.filter(r => {
+        if (anio && String(r.anioInicio || 2027) !== anio) return false;
+        if (fmt && r.formato !== fmt) return false;
+        if (est && r.estado !== est) return false;
+        if (q) {
+          const hay = `${r.numero} ${r.unidadUsuaria} ${r.objeto} ${r.numCcp} ${r.docSolicita} ${r.cui}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderAll() {
+      const list = getFilteredRecords();
+      renderKPIs(list);
+      renderTable(list);
+      lucide.createIcons();
+    }
+
+    function renderKPIs(list) {
+      const selAnio = Number(document.getElementById('filter-anio').value) || 2027;
+      let sumAnio = 0, sumTotal = 0, sumCcp = 0;
+      let emitidas = 0, enTramite = 0, c547 = 0, c548 = 0;
+
+      list.forEach(r => {
+        const t = calcTotals(r);
+        sumAnio += t.byYear[selAnio] || 0;
+        sumTotal += t.total;
+        sumCcp += parseFloat(r.montoCcp) || 0;
+        if (r.estado === 'Emitida' || r.estado === 'Modificada') emitidas++;
+        else enTramite++;
+        if (r.formato === '548') c548++; else c547++;
+      });
+
+      document.getElementById('kpi-count-total').textContent = list.length;
+      document.getElementById('kpi-count-detalle').textContent = `${emitidas} Emitidas • ${enTramite} En trámite`;
+      document.getElementById('kpi-anio-label').textContent = `Previsión Año ${selAnio}`;
+      document.getElementById('kpi-anio-monto').textContent = fmtMoney(sumAnio);
+      document.getElementById('kpi-total-prevision').textContent = fmtMoney(sumTotal);
+      document.getElementById('kpi-fmt-resumen').textContent = `547 (Sin Inv.): ${c547} • 548 (Inv.): ${c548}`;
+      document.getElementById('kpi-total-ccp').textContent = fmtMoney(sumCcp);
+
+      // Alerta normativa MEF > 10% PIA referencial (S/ 44,459,270)
+      const banner = document.getElementById('pia-alert-banner');
+      if (sumTotal > PIA_UMBRAL_10) {
+        banner.classList.remove('hidden');
+        document.getElementById('pia-alert-text').innerHTML = `El total de previsión multianual (${fmtMoney(sumTotal)}) supera el umbral referencial del 10% del PIA (${fmtMoney(PIA_UMBRAL_10)}). De acuerdo con los Lineamientos MEF, verifique contar con la opinión favorable previa del Jefe de la Oficina de Presupuesto del Pliego.`;
+      } else {
+        banner.classList.add('hidden');
+      }
+    }
+
+    function renderTable(list) {
+      const tbody = document.getElementById('records-tbody');
+      const empty = document.getElementById('empty-state');
+      tbody.innerHTML = '';
+      if (list.length === 0) { empty.classList.remove('hidden'); return; }
+      empty.classList.add('hidden');
+
+      const canManage = currentRole === 'ADMIN' || currentRole === 'TECNICO';
+      const isAdmin = currentRole === 'ADMIN';
+
+      list.forEach(r => {
+        const t = calcTotals(r);
+        const badge = {
+          'Emitida': 'bg-emerald-50 text-emerald-800 border-emerald-200',
+          'Modificada': 'bg-blue-50 text-blue-800 border-blue-200',
+          'Pendiente OPP': 'bg-amber-50 text-amber-800 border-amber-200',
+          'Pendiente OA': 'bg-slate-100 text-slate-700 border-slate-300'
+        }[r.estado] || 'bg-slate-100 text-slate-700 border-slate-200';
+
+        const fmtTag = r.formato === '548'
+          ? '<span class="px-1.5 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 text-[10px] font-bold">548 INV</span>'
+          : '<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold">547 S/INV</span>';
+
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50 transition';
+        tr.innerHTML = `
+          <td class="py-3.5 px-4 align-top whitespace-nowrap">
+            <div class="font-bold text-opp-navy">${r.numero || '<span class="text-slate-400 italic">Por asignar</span>'}</div>
+            <div class="flex items-center gap-1.5 mt-1">${fmtTag} <span class="text-[11px] text-slate-500">${fmtDatePE(r.fechaEmision)}</span></div>
+          </td>
+          <td class="py-3.5 px-4 align-top max-w-md">
+            <div class="font-bold text-slate-800 text-xs">${r.unidadUsuaria || '—'}</div>
+            <div class="text-[11px] text-slate-600 line-clamp-2 mt-0.5">${r.objeto || '—'}</div>
+          </td>
+          <td class="py-3.5 px-4 align-top whitespace-nowrap">
+            <div class="text-xs font-bold text-slate-700">${r.numCcp || '—'}</div>
+            <div class="text-[11px] text-slate-500">${fmtMoney(r.montoCcp)}</div>
+          </td>
+          <td class="py-3.5 px-4 align-top text-right whitespace-nowrap font-semibold text-slate-800">${fmtMoney(t.y2027)}</td>
+          <td class="py-3.5 px-4 align-top text-right whitespace-nowrap text-slate-600">${fmtMoney(t.y2028)}</td>
+          <td class="py-3.5 px-4 align-top text-right whitespace-nowrap text-slate-600">${fmtMoney(t.y2029plus)}</td>
+          <td class="py-3.5 px-4 align-top text-right whitespace-nowrap font-extrabold text-opp-navy">${fmtMoney(t.total)}</td>
+          <td class="py-3.5 px-4 align-top text-center whitespace-nowrap">
+            <span class="inline-block px-2.5 py-1 rounded-full text-[11px] font-bold border ${badge}">${r.estado}</span>
+          </td>
+          <td class="py-3.5 px-4 align-top text-right whitespace-nowrap">
+            <div class="inline-flex items-center gap-1">
+              <button onclick="openViewModal('${r.id}')" title="Ver Constancia" class="p-1.5 rounded-lg bg-slate-100 hover:bg-blue-50 text-opp-navy cursor-pointer">
+                <i data-lucide="eye" class="w-4 h-4"></i>
+              </button>
+              ${canManage ? `
+                <button onclick="openFormModal('${r.id}')" title="Editar" class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">
+                  <i data-lucide="pencil" class="w-4 h-4"></i>
+                </button>
+                <button onclick="generateOaLink('${r.id}')" title="Enlace único OA" class="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 cursor-pointer">
+                  <i data-lucide="link" class="w-4 h-4"></i>
+                </button>` : ''}
+              ${isAdmin ? `
+                <button onclick="confirmDelete('${r.id}')" title="Eliminar" class="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 cursor-pointer">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>` : ''}
+            </div>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    // =========================================================================
+    // 6. FORMULARIO (3 AÑOS POR DEFECTO + EXPANDIBLE 2030-2036)
+    // =========================================================================
+    function openFormModal(id) {
+      if (currentRole === 'CONSULTA') return;
+      document.getElementById('prevision-form').reset();
+      document.getElementById('partidas-container').innerHTML = '';
+
+      const rec = id ? records.find(r => r.id === id) : null;
+      document.getElementById('f-id').value = rec ? rec.id : '';
+      document.getElementById('form-modal-title').textContent = rec ? `Editar Constancia ${rec.numero || ''}` : 'Nueva Constancia de Previsión Presupuestaria';
+
+      document.getElementById('f-formato').value = rec?.formato || '547';
+      document.getElementById('f-doc-solicita').value = rec?.docSolicita || '';
+      document.getElementById('f-unidad-usuaria').value = rec?.unidadUsuaria || '';
+      document.getElementById('f-objeto').value = rec?.objeto || '';
+      document.getElementById('f-tipo-proceso').value = rec?.tipoProceso || 'Concurso Público';
+      document.getElementById('f-num-proceso').value = rec?.numProceso || '';
+      document.getElementById('f-etapa').value = rec?.etapa || 'Actos Preparatorios';
+      document.getElementById('f-tipo-doc').value = rec?.tipoDoc || 'CONTRATO';
+      document.getElementById('f-num-contrato').value = rec?.numContrato || '';
+      document.getElementById('f-moneda').value = rec?.moneda || 'SOLES';
+      document.getElementById('f-tipo-cambio').value = rec?.tipoCambio ?? 1.000;
+      document.getElementById('f-monto-contrato').value = rec?.montoContrato ?? '';
+      document.getElementById('f-cui').value = rec?.cui || '';
+      document.getElementById('f-nombre-inv').value = rec?.nombreInversion || '';
+      document.getElementById('f-mod-ejec').value = rec?.modalidadEjecucion || 'Contrata';
+      document.getElementById('f-tipo-ejec').value = rec?.tipoEjecucion || 'Ejecución de Obra';
+      document.getElementById('f-pnisc').value = rec?.pnisc || 'NO';
+
+      document.getElementById('f-numero').value = rec?.numero || '';
+      document.getElementById('f-estado').value = rec?.estado || 'Pendiente OPP';
+      document.getElementById('f-fecha-emision').value = rec?.fechaEmision || new Date().toISOString().slice(0, 10);
+      document.getElementById('f-fecha-mod').value = rec?.fechaModificacion || '';
+      document.getElementById('f-doc-suscribe').value = rec?.docSuscribe || 'Memorando Nº -2026-MDSJL/OGPPM-OPP';
+      document.getElementById('f-num-ccp').value = rec?.numCcp || '';
+      document.getElementById('f-monto-ccp').value = rec?.montoCcp ?? '';
+      document.getElementById('f-programa').value = rec?.programa || '';
+      document.getElementById('f-producto').value = rec?.producto || '';
+      document.getElementById('f-actividad').value = rec?.actividad || '';
+      document.getElementById('f-finalidad').value = rec?.finalidad || '';
+      document.getElementById('f-pdf-url').value = rec?.pdfUrl || '';
+      document.getElementById('f-motivo-mod').value = '';
+
+      (rec?.partidas?.length ? rec.partidas : [createEmptyPartida()]).forEach(p => addPartidaRow(p));
+
+      const motivoBox = document.getElementById('motivo-mod-box');
+      if (rec && (rec.estado === 'Emitida' || rec.estado === 'Modificada')) {
+        motivoBox.classList.remove('hidden');
+        document.getElementById('f-motivo-mod').required = true;
+      } else {
+        motivoBox.classList.add('hidden');
+        document.getElementById('f-motivo-mod').required = false;
+      }
+
+      toggleInversionFields();
+      updateFormPreview();
+      document.getElementById('form-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeFormModal() { document.getElementById('form-modal').classList.add('hidden'); }
+
+    function toggleInversionFields() {
+      const is548 = document.getElementById('f-formato').value === '548';
+      document.getElementById('inversion-fields').classList.toggle('hidden', !is548);
+      document.querySelectorAll('.partida-548-only').forEach(el => el.classList.toggle('hidden', !is548));
+    }
+
+    function createEmptyPartida() {
+      return {
+        fuente: '5. Recursos Determinados',
+        categoria: '5. Gastos Corrientes',
+        generica: '2.3. Bienes y Servicios',
+        subgenerica: '2.3.2',
+        subgenericaDetalle: '',
+        especifica: '',
+        especificaDetalle: '',
+        montos: { 2027: 0, 2028: 0, 2029: 0, 2030: 0, 2031: 0, 2032: 0, 2033: 0, 2034: 0, 2035: 0, 2036: 0 },
+        previsionRestante: 0,
+        fechaPrimerDev: ''
+      };
+    }
+
+    function addPartidaRow(p = createEmptyPartida()) {
+      const container = document.getElementById('partidas-container');
+      const is548 = document.getElementById('f-formato').value === '548';
+      const hasExtra = [2030,2031,2032,2033,2034,2035,2036].some(y => (parseFloat(p.montos?.[y]) || 0) > 0);
+      const div = document.createElement('div');
+      div.className = 'partida-row p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3';
+      div.innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold text-opp-navy uppercase">Línea Presupuestal</span>
+          <button type="button" onclick="this.closest('.partida-row').remove(); updateFormPreview();" class="text-red-600 hover:text-red-800 text-[11px] font-bold cursor-pointer">Eliminar</button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <div>
+            <label class="block text-[10px] font-semibold text-slate-600 mb-0.5">Fuente de Financiamiento</label>
+            <select class="p-fuente w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white text-xs">
+              <option value="1. Recursos Ordinarios" ${p.fuente?.startsWith('1') ? 'selected' : ''}>1. Recursos Ordinarios</option>
+              <option value="2. Recursos Directamente Recaudados" ${p.fuente?.startsWith('2') ? 'selected' : ''}>2. Recursos Directamente Recaudados</option>
+              <option value="3. Recursos por Operaciones Oficiales de Crédito" ${p.fuente?.startsWith('3') ? 'selected' : ''}>3. ROOC</option>
+              <option value="4. Donaciones y Transferencias" ${p.fuente?.startsWith('4') ? 'selected' : ''}>4. Donaciones y Transferencias</option>
+              <option value="5. Recursos Determinados" ${p.fuente?.startsWith('5') ? 'selected' : ''}>5. Recursos Determinados</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[10px] font-semibold text-slate-600 mb-0.5">Categoría</label>
+            <select class="p-categoria w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white text-xs">
+              <option value="5. Gastos Corrientes" ${p.categoria?.startsWith('5') ? 'selected' : ''}>5. Gastos Corrientes</option>
+              <option value="6. Gastos de Capital" ${p.categoria?.startsWith('6') ? 'selected' : ''}>6. Gastos de Capital</option>
+            </select>
+          </div>
+          <div><label class="block text-[10px] font-semibold text-slate-600 mb-0.5">Genérica</label><input type="text" class="p-generica w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white text-xs" value="${p.generica || ''}"></div>
+          <div><label class="block text-[10px] font-semibold text-slate-600 mb-0.5">Específica Detalle</label><input type="text" class="p-esp-det w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white text-xs" value="${p.especificaDetalle || ''}"></div>
+        </div>
+        <div class="grid grid-cols-3 gap-2.5">
+          <div><label class="block text-[10px] text-slate-500">Subgenérica</label><input type="text" class="p-subgen w-full border border-slate-300 rounded-lg px-2 py-1 bg-white text-xs" value="${p.subgenerica || ''}"></div>
+          <div><label class="block text-[10px] text-slate-500">Subgenérica Det.</label><input type="text" class="p-subgen-det w-full border border-slate-300 rounded-lg px-2 py-1 bg-white text-xs" value="${p.subgenericaDetalle || ''}"></div>
+          <div><label class="block text-[10px] text-slate-500">Específica</label><input type="text" class="p-esp w-full border border-slate-300 rounded-lg px-2 py-1 bg-white text-xs" value="${p.especifica || ''}"></div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+          ${[2027, 2028, 2029].map(y => `
+            <div class="bg-white border border-slate-200 rounded-lg p-2.5">
+              <label class="block text-[11px] font-bold text-opp-navy mb-1">Año ${y} (S/)</label>
+              <input type="number" step="0.01" data-year="${y}" oninput="updateFormPreview()"
+                class="p-monto w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900" value="${p.montos?.[y] || 0}">
+            </div>
+          `).join('')}
+        </div>
+        <details ${hasExtra ? 'open' : ''} class="text-xs">
+          <summary class="cursor-pointer font-bold text-opp-navy hover:underline select-none">+ Agregar años adicionales (2030–2036)</summary>
+          <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 mt-2">
+            ${[2030,2031,2032,2033,2034,2035,2036].map(y => `
+              <div><label class="block text-[10px] font-semibold text-slate-600 mb-0.5">${y}</label>
+              <input type="number" step="0.01" data-year="${y}" oninput="updateFormPreview()" class="p-monto w-full border border-slate-300 rounded-lg px-2 py-1 bg-white text-xs" value="${p.montos?.[y] || 0}"></div>
+            `).join('')}
+          </div>
+        </details>
+        <div class="partida-548-only ${is548 ? '' : 'hidden'} grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-200">
+          <div><label class="block text-[10px] font-bold text-teal-800">Previsión Restante (548)</label><input type="number" step="0.01" class="p-restante w-full border border-slate-300 rounded-lg px-2 py-1 bg-white text-xs" value="${p.previsionRestante || 0}"></div>
+          <div><label class="block text-[10px] font-bold text-teal-800">Fecha Aprox. Primer Devengado</label><input type="date" class="p-primer-dev w-full border border-slate-300 rounded-lg px-2 py-1 bg-white text-xs" value="${p.fechaPrimerDev || ''}"></div>
+        </div>
+      `;
+      container.appendChild(div);
+    }
+
+    function updateFormPreview() {
+      let sum = 0, minY = 2027, maxY = 2027, found = false;
+      document.querySelectorAll('#partidas-container .p-monto').forEach(inp => {
+        const v = parseFloat(inp.value) || 0;
+        const y = Number(inp.dataset.year);
+        sum += v;
+        if (v > 0) {
+          if (!found) { minY = y; maxY = y; found = true; }
+          else { if (y < minY) minY = y; if (y > maxY) maxY = y; }
+        }
+      });
+      document.getElementById('form-total-preview').textContent = `Total Previsión: ${fmtMoney(sum)} • Inicio: ${minY} • Fin: ${maxY}`;
+    }
+
+    async function handleFormSubmit(e) {
+      e.preventDefault();
+      const id = document.getElementById('f-id').value;
+      const idx = id ? records.findIndex(r => r.id === id) : -1;
+      const existing = idx >= 0 ? records[idx] : null;
+
+      const partidas = [];
+      let minY = 2027, maxY = 2027, found = false;
+      document.querySelectorAll('#partidas-container .partida-row').forEach(row => {
+        const montos = {};
+        row.querySelectorAll('.p-monto').forEach(inp => {
+          const v = parseFloat(inp.value) || 0;
+          const y = Number(inp.dataset.year);
+          montos[y] = v;
+          if (v > 0) {
+            if (!found) { minY = y; maxY = y; found = true; }
+            else { if (y < minY) minY = y; if (y > maxY) maxY = y; }
+          }
+        });
+        partidas.push({
+          fuente: row.querySelector('.p-fuente').value,
+          categoria: row.querySelector('.p-categoria').value,
+          generica: row.querySelector('.p-generica').value.trim(),
+          subgenerica: row.querySelector('.p-subgen').value.trim(),
+          subgenericaDetalle: row.querySelector('.p-subgen-det').value.trim(),
+          especifica: row.querySelector('.p-esp').value.trim(),
+          especificaDetalle: row.querySelector('.p-esp-det').value.trim(),
+          montos,
+          previsionRestante: parseFloat(row.querySelector('.p-restante')?.value) || 0,
+          fechaPrimerDev: row.querySelector('.p-primer-dev')?.value || ''
+        });
+      });
+
+      let pdfUrl = document.getElementById('f-pdf-url').value.trim();
+      const fileInput = document.getElementById('f-pdf-file');
+      if (fileInput.files && fileInput.files[0]) {
+        const b64 = await fileToBase64(fileInput.files[0]);
+        if (cloudUrl) {
+          showToast('Subiendo PDF a Google Drive...', 'info');
+          try {
+            const res = await fetch(cloudUrl, { method: 'POST', body: JSON.stringify({ action: 'uploadPdf', fileName: fileInput.files[0].name, base64Data: b64.split(',')[1] }) });
+            const json = await res.json();
+            if (json.ok && json.url) pdfUrl = json.url;
+          } catch { pdfUrl = b64; }
+        } else { pdfUrl = b64; }
+      }
+
+      const historial = existing?.historial ? [...existing.historial] : [];
+      const motivoMod = document.getElementById('f-motivo-mod').value.trim();
+      const fechaMod = document.getElementById('f-fecha-mod').value || (motivoMod ? new Date().toISOString().slice(0, 10) : '');
+      historial.push({ fecha: new Date().toISOString().slice(0, 10), rol: currentRole, motivo: motivoMod ? `Modificación: ${motivoMod}` : (existing ? 'Actualización' : 'Creación') });
+
+      const rec = {
+        id: existing ? existing.id : 'prev-' + Date.now(),
+        ue: '301281 - Municipalidad Distrital de San Juan de Lurigancho',
+        formato: document.getElementById('f-formato').value,
+        numero: document.getElementById('f-numero').value.trim(),
+        estado: document.getElementById('f-estado').value,
+        anioInicio: minY,
+        anioFin: maxY,
+        fechaEmision: document.getElementById('f-fecha-emision').value,
+        fechaModificacion: fechaMod,
+        docSuscribe: document.getElementById('f-doc-suscribe').value.trim(),
+        docSolicita: document.getElementById('f-doc-solicita').value.trim(),
+        unidadUsuaria: document.getElementById('f-unidad-usuaria').value.trim().toUpperCase(),
+        objeto: document.getElementById('f-objeto').value.trim().toUpperCase(),
+        tipoProceso: document.getElementById('f-tipo-proceso').value,
+        numProceso: document.getElementById('f-num-proceso').value.trim(),
+        etapa: document.getElementById('f-etapa').value,
+        tipoDoc: document.getElementById('f-tipo-doc').value,
+        numContrato: document.getElementById('f-num-contrato').value.trim(),
+        moneda: document.getElementById('f-moneda').value,
+        tipoCambio: parseFloat(document.getElementById('f-tipo-cambio').value) || 1,
+        montoContrato: parseFloat(document.getElementById('f-monto-contrato').value) || 0,
+        numCcp: document.getElementById('f-num-ccp').value.trim(),
+        montoCcp: parseFloat(document.getElementById('f-monto-ccp').value) || 0,
+        cui: document.getElementById('f-cui').value.trim(),
+        nombreInversion: document.getElementById('f-nombre-inv').value.trim(),
+        modalidadEjecucion: document.getElementById('f-mod-ejec').value,
+        tipoEjecucion: document.getElementById('f-tipo-ejec').value,
+        pnisc: document.getElementById('f-pnisc').value,
+        programa: document.getElementById('f-programa').value.trim(),
+        producto: document.getElementById('f-producto').value.trim(),
+        actividad: document.getElementById('f-actividad').value.trim(),
+        finalidad: document.getElementById('f-finalidad').value.trim(),
+        pdfUrl,
+        oaToken: existing?.oaToken || '',
+        oaTokenUsed: existing?.oaTokenUsed || false,
+        partidas,
+        historial
+      };
+
+      if (idx >= 0) records[idx] = rec; else records.unshift(rec);
+      saveLocalData();
+      if (cloudUrl) saveRecordToCloud(rec);
+      closeFormModal();
+      populateAnioFilter();
+      renderAll();
+      showToast('Constancia guardada correctamente.');
+    }
+
+    function fileToBase64(file) {
+      return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
+    }
+
+    // =========================================================================
+    // 7. VISUALIZADOR A4 CON MEMBRETE INSTITUCIONAL CLÁSICO (SIN ÍCONO OPP)
+    // =========================================================================
+    function openViewModal(id) {
+      const r = records.find(x => x.id === id);
+      if (!r) return;
+      const t = calcTotals(r);
+
+      const canDownload = currentRole === 'ADMIN' || currentRole === 'TECNICO';
+      document.getElementById('btn-print-pdf').classList.toggle('hidden', !canDownload);
+      const btnPdf = document.getElementById('btn-open-pdf-link');
+      if (canDownload && r.pdfUrl) { btnPdf.href = r.pdfUrl; btnPdf.classList.remove('hidden'); }
+      else { btnPdf.classList.add('hidden'); }
+
+      const genericas = [...new Set((r.partidas || []).map(p => p.generica).filter(Boolean))];
+      const especificas = [...new Set((r.partidas || []).map(p => p.especificaDetalle).filter(Boolean))];
+      const fuentes = [...new Set((r.partidas || []).map(p => p.fuente).filter(Boolean))];
+
+      const yearsToShow = [2027, 2028];
+      for (let y = 2029; y <= 2036; y++) { if (t.byYear[y] > 0) yearsToShow.push(y); }
+
+      document.getElementById('print-area').innerHTML = `
+        <!-- Membrete Oficial Doble Bloque con Línea Azul Marino -->
+        <div class="flex items-start justify-between gap-4 border-b-2 border-[#0f2d6b] pb-3 mb-5">
+          <div class="text-left">
+            <div class="text-xs sm:text-sm font-extrabold tracking-tight text-[#0f2d6b] leading-snug">
+              MUNICIPALIDAD DISTRITAL DE SAN JUAN DE LURIGANCHO
+            </div>
+            <div class="text-[10px] font-bold tracking-widest text-slate-600 uppercase mt-0.5">
+              SAN JUAN DE LURIGANCHO — CAMBIA CONTIGO
+            </div>
+          </div>
+          <div class="text-right">
+            <div class="text-xs font-extrabold text-[#0f2d6b] leading-snug">
+              OFICINA DE PLANEAMIENTO Y PRESUPUESTO
+            </div>
+            <div class="text-[10px] font-medium text-slate-600 mt-0.5">
+              Oficina General de Planeamiento, Presupuesto y Modernización
+            </div>
+          </div>
+        </div>
+
+        <!-- Título Formal Centrado -->
+        <div class="text-center my-4">
+          <div class="inline-block border-y-2 border-[#0f2d6b] px-6 py-1.5">
+            <h2 class="text-sm sm:text-base font-extrabold tracking-wide text-[#0f2d6b]">
+              CONSTANCIA DE PREVISIÓN PRESUPUESTAL Nº ${r.numero || '___-2026'}
+            </h2>
+          </div>
+        </div>
+
+        <!-- Párrafo Normativo Oficial -->
+        <p class="text-[11px] text-justify leading-relaxed mb-4 text-slate-800">
+          En el marco de las disposiciones establecidas en el numeral 41.4 y 41.5, del artículo 41°, del Decreto Legislativo N.° 1440,
+          Decreto Legislativo del Sistema Nacional de Presupuesto Público y numeral 13.1 del artículo 13° de la Directiva N.° 0001-2024-EF/50.01,
+          Directiva para la Ejecución Presupuestaria; se emite la presente Constancia de Previsión de Recursos de acuerdo a las competencias
+          de la Oficina de Planeamiento y Presupuesto de la Municipalidad Distrital de San Juan de Lurigancho, en el marco de la normatividad vigente.
+        </p>
+
+        <!-- Tabla 1: Datos Generales -->
+        <table class="w-full border-collapse border border-slate-400 text-[11px] mb-4">
+          <tbody>
+            <tr><td class="border border-slate-400 bg-[#f8fafc] font-bold px-2.5 py-1.5 w-1/3 text-slate-800">Fecha de emisión</td><td class="border border-slate-400 px-2.5 py-1.5">${fmtDatePE(r.fechaEmision)}</td></tr>
+            <tr><td class="border border-slate-400 bg-[#f8fafc] font-bold px-2.5 py-1.5 text-slate-800">Unidad Ejecutora</td><td class="border border-slate-400 px-2.5 py-1.5">${r.ue || '301281 - Municipalidad Distrital de San Juan de Lurigancho'}</td></tr>
+            <tr><td class="border border-slate-400 bg-[#f8fafc] font-bold px-2.5 py-1.5 text-slate-800">Documento que Suscribe</td><td class="border border-slate-400 px-2.5 py-1.5">${r.docSuscribe || '—'}</td></tr>
+            <tr><td class="border border-slate-400 bg-[#f8fafc] font-bold px-2.5 py-1.5 text-slate-800">Documento que solicita</td><td class="border border-slate-400 px-2.5 py-1.5">${r.docSolicita || '—'}</td></tr>
+            <tr><td class="border border-slate-400 bg-[#f8fafc] font-bold px-2.5 py-1.5 text-slate-800">Unidad Usuaria</td><td class="border border-slate-400 px-2.5 py-1.5 font-semibold">${r.unidadUsuaria || '—'}</td></tr>
+            <tr><td class="border border-slate-400 bg-[#f8fafc] font-bold px-2.5 py-1.5 text-slate-800">Objeto de la Previsión</td><td class="border border-slate-400 px-2.5 py-1.5 text-justify">${r.objeto || '—'}</td></tr>
+            ${r.formato === '548' ? `<tr><td class="border border-slate-400 bg-[#f8fafc] font-bold px-2.5 py-1.5 text-slate-800">CUI / Inversión</td><td class="border border-slate-400 px-2.5 py-1.5"><strong>${r.cui || '—'}</strong> — ${r.nombreInversion || '—'}</td></tr>` : ''}
+            <tr><td class="border border-slate-400 bg-[#f8fafc] font-bold px-2.5 py-1.5 text-slate-800">Nº de CCP año 2026</td><td class="border border-slate-400 px-2.5 py-1.5">${r.numCcp || '—'}</td></tr>
+            <tr><td class="border border-slate-400 bg-[#f8fafc] font-bold px-2.5 py-1.5 text-slate-800">Monto de CCP año 2026</td><td class="border border-slate-400 px-2.5 py-1.5 font-semibold">${fmtMoney(r.montoCcp)}</td></tr>
+          </tbody>
+        </table>
+
+        <!-- Tabla 2: Datos de la Previsión Presupuestal -->
+        <table class="w-full border-collapse border border-slate-400 text-[11px] mb-6">
+          <thead>
+            <tr>
+              <th colspan="2" class="border border-slate-400 bg-[#e2e8f0] text-[#0f2d6b] font-extrabold text-left px-2.5 py-1.5 uppercase tracking-wide">
+                DATOS DE LA PREVISIÓN PRESUPUESTAL:
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td class="border border-slate-400 bg-[#f8fafc] font-bold px-2.5 py-1.5 w-1/3">Genérica de Gasto</td><td class="border border-slate-400 px-2.5 py-1.5">${genericas.join('<br>') || '—'}</td></tr>
+            <tr><td class="border border-slate-400 bg-[#f8fafc] font-bold px-2.5 py-1.5">Específicas de Gasto</td><td class="border border-slate-400 px-2.5 py-1.5">${especificas.join('<br>') || '—'}</td></tr>
+            <tr><td class="border border-slate-400 bg-[#f8fafc] font-bold px-2.5 py-1.5">Fuente de Financiamiento</td><td class="border border-slate-400 px-2.5 py-1.5">${fuentes.join('<br>') || '—'}</td></tr>
+            <tr><td class="border border-slate-400 bg-[#f8fafc] font-bold px-2.5 py-1.5">Programa Presupuestal</td><td class="border border-slate-400 px-2.5 py-1.5">${r.programa || '—'}</td></tr>
+            <tr><td class="border border-slate-400 bg-[#f8fafc] font-bold px-2.5 py-1.5">Producto / Proyecto</td><td class="border border-slate-400 px-2.5 py-1.5">${r.producto || '—'}</td></tr>
+            <tr><td class="border border-slate-400 bg-[#f8fafc] font-bold px-2.5 py-1.5">Actividad</td><td class="border border-slate-400 px-2.5 py-1.5">${r.actividad || '—'}</td></tr>
+            <tr><td class="border border-slate-400 bg-[#f8fafc] font-bold px-2.5 py-1.5">Finalidad</td><td class="border border-slate-400 px-2.5 py-1.5">${r.finalidad || '—'}</td></tr>
+            ${yearsToShow.map(y => `<tr><td class="border border-slate-400 bg-[#f8fafc] font-bold px-2.5 py-1.5">Monto en Soles año ${y}</td><td class="border border-slate-400 px-2.5 py-1.5 font-semibold">${fmtMoney(t.byYear[y])}</td></tr>`).join('')}
+            <tr class="bg-slate-100">
+              <td class="border border-slate-400 font-extrabold px-2.5 py-2 text-[#0f2d6b]">TOTAL PREVISIÓN</td>
+              <td class="border border-slate-400 font-extrabold px-2.5 py-2 text-xs text-[#0f2d6b]">${fmtMoney(t.total)}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <!-- Bloque de Firmas -->
+        <div class="grid grid-cols-2 gap-10 mt-14 pt-6 text-center text-[11px]">
+          <div><div class="border-t border-slate-700 w-4/5 mx-auto pt-1.5 font-bold text-slate-800">Oficina General de Administración y Finanzas</div></div>
+          <div><div class="border-t border-slate-700 w-4/5 mx-auto pt-1.5 font-bold text-slate-800">Oficina de Planeamiento y Presupuesto</div></div>
+        </div>
+
+        <!-- Pie de Página Institucional -->
+        <div class="mt-10 pt-2.5 border-t border-slate-300 text-center text-[10px] text-slate-600">
+          Sede Central: Jr. Los Amautas 180 - Urb. Zárate | web.munisjl.gob.pe | mesadepartes@munisjl.gob.pe
+        </div>
+      `;
+      document.getElementById('view-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeViewModal() { document.getElementById('view-modal').classList.add('hidden'); }
+
+    // =========================================================================
+    // 8. IMPORTACIÓN MASIVA Y RESPALDO JSON
+    // =========================================================================
+    function openImportModal() {
+      if (currentRole === 'CONSULTA') return;
+      document.getElementById('import-json-text').value = '';
+      document.getElementById('import-file-input').value = '';
+      document.getElementById('import-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeImportModal() { document.getElementById('import-modal').classList.add('hidden'); }
+
+    function handleImportFile(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => { document.getElementById('import-json-text').value = reader.result; };
+      reader.readAsText(file);
+    }
+
+    function processImportJson() {
+      const raw = document.getElementById('import-json-text').value.trim();
+      if (!raw) { showToast('Pega o selecciona un JSON válido.', 'error'); return; }
+      let parsed;
+      try {
+        parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) parsed = [parsed];
+      } catch {
+        showToast('Error de formato JSON. Verifica la sintaxis.', 'error');
+        return;
+      }
+
+      const existingNums = new Set(records.map(r => (r.numero || '').trim().toUpperCase()).filter(Boolean));
+      let added = 0, skipped = 0;
+
+      parsed.forEach((item, idx) => {
+        const num = (item.numero || '').trim().toUpperCase();
+        if (num && existingNums.has(num)) { skipped++; return; }
+        const rec = {
+          id: item.id || `prev-${Date.now()}-${idx}`,
+          ue: item.ue || '301281 - Municipalidad Distrital de San Juan de Lurigancho',
+          formato: String(item.formato || '547'),
+          numero: item.numero || '',
+          estado: item.estado || 'Emitida',
+          anioInicio: Number(item.anioInicio) || 2027,
+          anioFin: Number(item.anioFin) || 2027,
+          fechaEmision: item.fechaEmision || '',
+          fechaModificacion: item.fechaModificacion || '',
+          docSuscribe: item.docSuscribe || 'Memorando Nº -2026-MDSJL/OGPPM-OPP',
+          docSolicita: item.docSolicita || '',
+          unidadUsuaria: (item.unidadUsuaria || '').toUpperCase(),
+          objeto: (item.objeto || '').toUpperCase(),
+          tipoProceso: item.tipoProceso || 'Concurso Público',
+          numProceso: item.numProceso || '',
+          etapa: item.etapa || 'Actos Preparatorios',
+          tipoDoc: item.tipoDoc || 'CONTRATO',
+          numContrato: item.numContrato || '',
+          moneda: item.moneda || 'SOLES',
+          tipoCambio: parseFloat(item.tipoCambio) || 1,
+          montoContrato: parseFloat(item.montoContrato) || 0,
+          numCcp: item.numCcp || '',
+          montoCcp: parseFloat(item.montoCcp) || 0,
+          cui: item.cui || '',
+          nombreInversion: item.nombreInversion || '',
+          modalidadEjecucion: item.modalidadEjecucion || '',
+          tipoEjecucion: item.tipoEjecucion || '',
+          pnisc: item.pnisc || 'NO',
+          programa: item.programa || '',
+          producto: item.producto || '',
+          actividad: item.actividad || '',
+          finalidad: item.finalidad || '',
+          pdfUrl: item.pdfUrl || '',
+          oaToken: item.oaToken || '',
+          oaTokenUsed: Boolean(item.oaTokenUsed),
+          partidas: Array.isArray(item.partidas) && item.partidas.length ? item.partidas : [createEmptyPartida()],
+          historial: Array.isArray(item.historial) ? item.historial : [{ fecha: new Date().toISOString().slice(0, 10), rol: currentRole, motivo: 'Importación masiva JSON' }]
+        };
+        records.unshift(rec);
+        if (num) existingNums.add(num);
+        if (cloudUrl) saveRecordToCloud(rec);
+        added++;
+      });
+
+      saveLocalData();
+      closeImportModal();
+      populateAnioFilter();
+      renderAll();
+      showToast(`Importación completada: ${added} agregadas, ${skipped} omitidas por duplicado.`);
+    }
+
+    function backupJson() {
+      if (currentRole === 'CONSULTA') return;
+      const blob = new Blob([JSON.stringify(records, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `Respaldo_Previsiones_MDSJL_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      showToast('Respaldo JSON descargado.');
+    }
+
+    // =========================================================================
+    // 9. EXPORTACIÓN EXACTA A EXCEL MEF (547 Y 548)
+    // =========================================================================
+    function exportExcel547() {
+      if (currentRole === 'CONSULTA') return;
+      const cols = [
+        'FORMATO','FICHA','ENTIDAD','IDREGISTRO','NIVEL_GOBIERNO','SECTOR','PLIEGO','EJECUTORA',
+        'NUMERO_UNICO_PREVISION','FECHA_EMISION_PREVISION','TIPO_PROCESO_CONTRATACION','NUMERO_PROCESO_SELECCION',
+        'TIPO_DOCUMENTO','ETAPA_PROCESO','NUMERO_DEL_CONTRATO','BREVE_DESCRIPCION','MONEDA_CONTRATO',
+        'TIPO_CAMBIO','MONTO_TOTAL_CONTRATO','MONTO_CERTIFICADO','AÑO_INICIO_PREVISION','AÑO_FIN_PREVISION',
+        'FUENTE_FINANCIAMIENTO','CATEGORIA','GENERICA','SUBGENERICA','SUBGENERICA_DETALLE','ESPECIFICA',
+        'ESPECIFICA_DETALLE','MONTO_PREVISION_2027','MONTO_PREVISION_2028','MONTO_PREVISION_2029',
+        'MONTO_PREVISION_2030','MONTO_PREVISION_2031','MONTO_PREVISION_2032','MONTO_PREVISION_2033',
+        'MONTO_PREVISION_2034','MONTO_PREVISION_2035','MONTO_PREVISION_2036','FECHA_CARGA'
+      ];
+      const rows = [];
+      const today = fmtDatePE(new Date().toISOString().slice(0, 10));
+      let idx = 1;
+      records.filter(r => r.formato === '547').forEach(r => {
+        (r.partidas?.length ? r.partidas : [createEmptyPartida()]).forEach(p => {
+          rows.push({
+            FORMATO: 'Formato 05 - GN-GR-GL - Previsiones Presupuestarias (sin inversiones)',
+            FICHA: '547', ENTIDAD: 'MUNICIPALIDAD DISTRITAL DE SAN JUAN DE LURIGANCHO', IDREGISTRO: idx++,
+            NIVEL_GOBIERNO: 'M', SECTOR: '99', PLIEGO: '150132', EJECUTORA: '301281',
+            NUMERO_UNICO_PREVISION: r.numero || '', FECHA_EMISION_PREVISION: fmtDatePE(r.fechaEmision),
+            TIPO_PROCESO_CONTRATACION: r.tipoProceso || '', NUMERO_PROCESO_SELECCION: r.numProceso || '',
+            TIPO_DOCUMENTO: r.tipoDoc || '', ETAPA_PROCESO: r.etapa || '', NUMERO_DEL_CONTRATO: r.numContrato || '',
+            BREVE_DESCRIPCION: r.objeto || '', MONEDA_CONTRATO: r.moneda || 'SOLES', TIPO_CAMBIO: r.tipoCambio || 1,
+            MONTO_TOTAL_CONTRATO: r.montoContrato || 0, MONTO_CERTIFICADO: r.montoCcp || 0,
+            AÑO_INICIO_PREVISION: r.anioInicio || 2027, AÑO_FIN_PREVISION: r.anioFin || 2027,
+            FUENTE_FINANCIAMIENTO: p.fuente || '', CATEGORIA: p.categoria || '', GENERICA: p.generica || '',
+            SUBGENERICA: p.subgenerica || '', SUBGENERICA_DETALLE: p.subgenericaDetalle || '',
+            ESPECIFICA: p.especifica || '', ESPECIFICA_DETALLE: p.especificaDetalle || '',
+            MONTO_PREVISION_2027: parseFloat(p.montos?.[2027]) || 0, MONTO_PREVISION_2028: parseFloat(p.montos?.[2028]) || 0,
+            MONTO_PREVISION_2029: parseFloat(p.montos?.[2029]) || 0, MONTO_PREVISION_2030: parseFloat(p.montos?.[2030]) || 0,
+            MONTO_PREVISION_2031: parseFloat(p.montos?.[2031]) || 0, MONTO_PREVISION_2032: parseFloat(p.montos?.[2032]) || 0,
+            MONTO_PREVISION_2033: parseFloat(p.montos?.[2033]) || 0, MONTO_PREVISION_2034: parseFloat(p.montos?.[2034]) || 0,
+            MONTO_PREVISION_2035: parseFloat(p.montos?.[2035]) || 0, MONTO_PREVISION_2036: parseFloat(p.montos?.[2036]) || 0,
+            FECHA_CARGA: today
+          });
+        });
+      });
+      const ws = XLSX.utils.json_to_sheet(rows, { header: cols });
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'InfoCargada');
+      XLSX.writeFile(wb, 'Consolidado_UEs_547_150132.xlsx');
+      showToast(`Exportado Consolidado_UEs_547_150132.xlsx (${rows.length} filas)`);
+    }
+
+    function exportExcel548() {
+      if (currentRole === 'CONSULTA') return;
+      const cols = [
+        'FORMATO','FICHA','ENTIDAD','IDREGISTRO','NIVEL_GOBIERNO','SECTOR','PLIEGO','EJECUTORA',
+        'FECHA_EMISION','FECHA_MODIFICACION','NUM_PROCESO_SELECCION','MONEDA CONTRATO','TIPO CAMBIO',
+        'MONTO_TOTAL_CONTRATO','MONTO_CERTIFICADO_AÑO_ACTUAL','AÑO_INICIO_PREVISION','AÑO_FIN_PREVISION',
+        'FUENTE_FINANCIAMIENTO','CODIGO_UNICO_INVERSION','NOMBRE_INVERSION','MODALIDAD_EJECUCION',
+        'TIPO_EJECUCION','INVERSION_PERTENECE_PNISC/PNIC','GENERICA','SUBGENERICA','SUBGENERICA_DETALLE',
+        'ESPECIFICA','ESPECIFICA_DETALLE','MONTO_PREVISION_2027','MONTO_PREVISION_2028','MONTO_PREVISION_2029',
+        'MONTO_PREVISION_2030','MONTO_PREVISION_2031','MONTO_PREVISION_2032','MONTO_PREVISION_2033',
+        'MONTO_PREVISION_2034','MONTO_PREVISION_2035','MONTO_PREVISION_2036','PREVISION_RESTANTE',
+        'FECHA_APROX_PRIMER_DEV','FECHA_CARGA'
+      ];
+      const rows = [];
+      const today = fmtDatePE(new Date().toISOString().slice(0, 10));
+      let idx = 1;
+      records.filter(r => r.formato === '548').forEach(r => {
+        (r.partidas?.length ? r.partidas : [createEmptyPartida()]).forEach(p => {
+          rows.push({
+            FORMATO: 'Formato 05 - GN-GR-GL - Previsiones Presupuestarias de Inversiones',
+            FICHA: '548', ENTIDAD: 'MUNICIPALIDAD DISTRITAL DE SAN JUAN DE LURIGANCHO', IDREGISTRO: idx++,
+            NIVEL_GOBIERNO: 'M', SECTOR: '99', PLIEGO: '150132', EJECUTORA: '301281',
+            FECHA_EMISION: fmtDatePE(r.fechaEmision), FECHA_MODIFICACION: fmtDatePE(r.fechaModificacion),
+            NUM_PROCESO_SELECCION: r.numProceso || '', 'MONEDA CONTRATO': r.moneda || 'SOLES', 'TIPO CAMBIO': r.tipoCambio || 1,
+            MONTO_TOTAL_CONTRATO: r.montoContrato || 0, MONTO_CERTIFICADO_AÑO_ACTUAL: r.montoCcp || 0,
+            AÑO_INICIO_PREVISION: r.anioInicio || 2027, AÑO_FIN_PREVISION: r.anioFin || 2027,
+            FUENTE_FINANCIAMIENTO: p.fuente || '', CODIGO_UNICO_INVERSION: r.cui || '',
+            NOMBRE_INVERSION: r.nombreInversion || r.objeto || '', MODALIDAD_EJECUCION: r.modalidadEjecucion || '',
+            TIPO_EJECUCION: r.tipoEjecucion || '', 'INVERSION_PERTENECE_PNISC/PNIC': r.pnisc || 'NO',
+            GENERICA: p.generica || '', SUBGENERICA: p.subgenerica || '', SUBGENERICA_DETALLE: p.subgenericaDetalle || '',
+            ESPECIFICA: p.especifica || '', ESPECIFICA_DETALLE: p.especificaDetalle || '',
+            MONTO_PREVISION_2027: parseFloat(p.montos?.[2027]) || 0, MONTO_PREVISION_2028: parseFloat(p.montos?.[2028]) || 0,
+            MONTO_PREVISION_2029: parseFloat(p.montos?.[2029]) || 0, MONTO_PREVISION_2030: parseFloat(p.montos?.[2030]) || 0,
+            MONTO_PREVISION_2031: parseFloat(p.montos?.[2031]) || 0, MONTO_PREVISION_2032: parseFloat(p.montos?.[2032]) || 0,
+            MONTO_PREVISION_2033: parseFloat(p.montos?.[2033]) || 0, MONTO_PREVISION_2034: parseFloat(p.montos?.[2034]) || 0,
+            MONTO_PREVISION_2035: parseFloat(p.montos?.[2035]) || 0, MONTO_PREVISION_2036: parseFloat(p.montos?.[2036]) || 0,
+            PREVISION_RESTANTE: parseFloat(p.previsionRestante) || 0, FECHA_APROX_PRIMER_DEV: fmtDatePE(p.fechaPrimerDev),
+            FECHA_CARGA: today
+          });
+        });
+      });
+      const ws = XLSX.utils.json_to_sheet(rows, { header: cols });
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'InfoCargada');
+      XLSX.writeFile(wb, 'Consolidado_UEs_548_150132.xlsx');
+      showToast(`Exportado Consolidado_UEs_548_150132.xlsx (${rows.length} filas)`);
+    }
+
+    // =========================================================================
+    // 10. ENLACES OA, PANEL ADMIN Y GOOGLE SHEETS (gestor.opp@gmail.com)
+    // =========================================================================
+    function generateOaLink(id) {
+      const rec = records.find(r => r.id === id);
+      if (!rec) return;
+      if (!rec.oaToken || rec.oaTokenUsed) {
+        rec.oaToken = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+        rec.oaTokenUsed = false;
+        saveLocalData();
+        if (cloudUrl) saveRecordToCloud(rec);
+      }
+      const base = window.location.origin + window.location.pathname;
+      const url = `${base}?oa=${encodeURIComponent(rec.id)}&token=${encodeURIComponent(rec.oaToken)}`;
+      document.getElementById('generated-oa-url').value = url;
+      document.getElementById('btn-test-oa-link').href = url;
+      document.getElementById('oa-link-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function openAdminPanel() {
+      if (currentRole !== 'ADMIN') return;
+      const base = window.location.origin + window.location.pathname;
+      document.getElementById('link-tecnico').value = `${base}?modo=tecnico`;
+      document.getElementById('link-consulta').value = `${base}?modo=consulta`;
+      renderTokensList();
+      document.getElementById('admin-panel-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeAdminPanel() { document.getElementById('admin-panel-modal').classList.add('hidden'); }
+
+    function switchAdminTab(tab) {
+      ['links', 'cloud', 'code', 'tokens'].forEach(t => {
+        document.getElementById(`apanel-${t}`).classList.toggle('hidden', t !== tab);
+        document.getElementById(`atab-${t}`).className = t === tab
+          ? 'px-4 py-3 border-b-2 border-opp-navy text-opp-navy cursor-pointer whitespace-nowrap'
+          : 'px-4 py-3 border-b-2 border-transparent text-slate-500 hover:text-slate-800 cursor-pointer whitespace-nowrap';
+      });
+    }
+
+    function renderTokensList() {
+      const box = document.getElementById('tokens-list');
+      const withTokens = records.filter(r => r.oaToken);
+      if (withTokens.length === 0) {
+        box.innerHTML = '<div class="p-4 text-center text-slate-500 bg-slate-50 rounded-xl">Aún no se han generado enlaces OA.</div>';
+        return;
+      }
+      box.innerHTML = withTokens.map(r => `
+        <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <div>
+            <div class="font-bold text-opp-navy">${r.numero || r.id} — ${r.unidadUsuaria || 'Sin unidad'}</div>
+            <div class="text-[11px] text-slate-500">Token: <code>${r.oaToken}</code> • Estado: <strong>${r.oaTokenUsed ? 'Bloqueado (Usado)' : 'Activo'}</strong></div>
+          </div>
+          <button onclick="revokeToken('${r.id}')" class="px-3 py-1.5 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 font-bold cursor-pointer">Revocar</button>
+        </div>
+      `).join('');
+    }
+
+    function revokeToken(id) {
+      const rec = records.find(r => r.id === id);
+      if (!rec) return;
+      rec.oaToken = ''; rec.oaTokenUsed = false;
+      saveLocalData();
+      if (cloudUrl) saveRecordToCloud(rec);
+      renderTokensList();
+      showToast('Token OA revocado.');
+    }
+
+    function confirmDelete(id) {
+      if (currentRole !== 'ADMIN') return;
+      document.getElementById('confirm-title').textContent = 'Eliminar Constancia';
+      document.getElementById('confirm-msg').textContent = '¿Seguro que deseas eliminar esta constancia? Esta acción no se puede deshacer.';
+      document.getElementById('confirm-ok-btn').onclick = () => {
+        records = records.filter(r => r.id !== id);
+        saveLocalData();
+        if (cloudUrl) fetch(cloudUrl, { method: 'POST', body: JSON.stringify({ action: 'delete', id, password: adminPassSession }) }).catch(() => {});
+        document.getElementById('confirm-modal').classList.add('hidden');
+        populateAnioFilter(); renderAll();
+        showToast('Constancia eliminada.', 'info');
+      };
+      document.getElementById('confirm-modal').classList.remove('hidden');
+    }
+
+    async function connectCloudUrl() {
+      const url = document.getElementById('cloud-url-input').value.trim();
+      if (!url) { showToast('Ingresa la URL del Web App.', 'error'); return; }
+      cloudUrl = url; localStorage.setItem(CLOUD_KEY, cloudUrl);
+      await syncFromCloudIfConnected(false);
+    }
+
+    function disconnectCloud() {
+      cloudUrl = ''; localStorage.removeItem(CLOUD_KEY);
+      document.getElementById('cloud-url-input').value = '';
+      updateCloudIndicator();
+      showToast('Desconectado. Modo Local activo.', 'info');
+    }
+
+    function updateCloudIndicator() {
+      const dot = document.getElementById('cloud-status-dot');
+      const txt = document.getElementById('cloud-status-text');
+      if (cloudUrl) { dot.className = 'w-2 h-2 rounded-full bg-emerald-500'; txt.textContent = 'Sheets Nube'; }
+      else { dot.className = 'w-2 h-2 rounded-full bg-amber-400'; txt.textContent = 'Local'; }
+    }
+
+    async function syncFromCloudIfConnected(silent = false) {
+      if (!cloudUrl) return;
+      try {
+        const res = await fetch(`${cloudUrl}?action=list`);
+        const data = await res.json();
+        if (data.ok && Array.isArray(data.records)) {
+          if (data.records.length > 0) { records = data.records; saveLocalData(); }
+          updateCloudIndicator(); populateAnioFilter(); renderAll();
+          if (!silent) showToast('Sincronizado con Google Sheets (gestor.opp@gmail.com).');
+        }
+      } catch { if (!silent) showToast('No se pudo conectar con Google Apps Script.', 'error'); }
+    }
+
+    function saveRecordToCloud(rec) {
+      fetch(cloudUrl, { method: 'POST', body: JSON.stringify({ action: 'save', record: rec }) }).catch(() => {});
+    }
+
+    function copyInput(id) {
+      const el = document.getElementById(id);
+      el.select();
+      document.execCommand('copy');
+      showToast('Copiado al portapapeles.');
+    }
+
+    function showToast(msg, type = 'success') {
+      const box = document.getElementById('toast-container');
+      const d = document.createElement('div');
+      const cls = type === 'error' ? 'bg-red-700' : type === 'info' ? 'bg-opp-navy' : 'bg-emerald-700';
+      d.className = `${cls} text-white px-4 py-3 rounded-xl shadow-lg text-xs font-bold transition-all`;
+      d.textContent = msg;
+      box.appendChild(d);
+      setTimeout(() => { d.style.opacity = '0'; setTimeout(() => d.remove(), 300); }, 3200);
+    }
+
+    function populateAppsScriptCode() {
+      document.getElementById('apps-script-code').value = `/**
+ * BACKEND GOOGLE SHEETS & DRIVE — gestor.opp@gmail.com
+ * 1. Pega este código en Extensiones -> Apps Script de tu Google Sheet.
+ * 2. Ejecuta UNA VEZ configurarTodo() para crear hojas y carpeta Drive.
+ * 3. Implementa como Aplicación Web (Ejecutar como: Yo / Acceso: Cualquier usuario).
+ */
+const DRIVE_FOLDER_NAME = 'Constancias_Prevision_PDFs';
+
+function configurarTodo() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss.getSheetByName('Constancias')) {
+    const sh = ss.insertSheet('Constancias');
+    sh.appendRow(['ID', 'NUMERO', 'FORMATO', 'ESTADO', 'UPDATED_AT', 'JSON_DATA']);
+  }
+  if (!ss.getSheetByName('TokensOA')) {
+    const sh = ss.insertSheet('TokensOA');
+    sh.appendRow(['ID_CONSTANCIA', 'TOKEN', 'USADO', 'FECHA']);
+  }
+  if (!ss.getSheetByName('Config')) {
+    const sh = ss.insertSheet('Config');
+    sh.appendRow(['CLAVE', 'VALOR']);
+    sh.appendRow(['ADMIN_PASS', 'Muni2023*']);
+    sh.appendRow(['OWNER_EMAIL', 'gestor.opp@gmail.com']);
+  }
+  const folders = DriveApp.getFoldersByName(DRIVE_FOLDER_NAME);
+  if (!folders.hasNext()) DriveApp.createFolder(DRIVE_FOLDER_NAME);
+}
+
+function getAdminPass(ss) {
+  const sh = ss.getSheetByName('Config');
+  if (!sh) return 'Muni2023*';
+  const rows = sh.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (rows[i][0] === 'ADMIN_PASS') return String(rows[i][1]);
+  }
+  return 'Muni2023*';
+}
+
+function doGet(e) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sh = ss.getSheetByName('Constancias');
+  const records = [];
+  if (sh) {
+    const rows = sh.getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      if (rows[i][5]) { try { records.push(JSON.parse(rows[i][5])); } catch (err) {} }
+    }
+  }
+  return jsonOut({ ok: true, records });
+}
+
+function doPost(e) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const p = JSON.parse(e.postData.contents);
+
+  if (p.action === 'verifyAdmin') {
+    return jsonOut({ ok: String(p.password) === getAdminPass(ss) });
+  }
+
+  if (p.action === 'uploadPdf') {
+    const folders = DriveApp.getFoldersByName(DRIVE_FOLDER_NAME);
+    const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(DRIVE_FOLDER_NAME);
+    const blob = Utilities.newBlob(Utilities.base64Decode(p.base64Data), 'application/pdf', p.fileName);
+    const file = folder.createFile(blob);
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    return jsonOut({ ok: true, url: file.getUrl() });
+  }
+
+  if (p.action === 'save' || p.action === 'submitOA') {
+    const sh = ss.getSheetByName('Constancias');
+    const rec = p.record;
+    const rows = sh.getDataRange().getValues();
+    let rowIdx = -1;
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][0]) === String(rec.id)) { rowIdx = i + 1; break; }
+    }
+    const now = new Date().toISOString();
+    if (rowIdx > 0) sh.getRange(rowIdx, 1, 1, 6).setValues([[rec.id, rec.numero, rec.formato, rec.estado, now, JSON.stringify(rec)]]);
+    else sh.appendRow([rec.id, rec.numero, rec.formato, rec.estado, now, JSON.stringify(rec)]);
+
+    if (rec.oaToken) {
+      ss.getSheetByName('TokensOA').appendRow([rec.id, rec.oaToken, rec.oaTokenUsed ? 'SI' : 'NO', now]);
+    }
+    return jsonOut({ ok: true });
+  }
+
+  if (p.action === 'delete') {
+    if (String(p.password) !== getAdminPass(ss)) return jsonOut({ ok: false, error: 'No autorizado' });
+    const sh = ss.getSheetByName('Constancias');
+    const rows = sh.getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][0]) === String(p.id)) { sh.deleteRow(i + 1); break; }
+    }
+    return jsonOut({ ok: true });
+  }
+  return jsonOut({ ok: false, error: 'Acción desconocida' });
+}
+
+function jsonOut(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}`;
+    }
+  </script>
+</body>
+</html>
